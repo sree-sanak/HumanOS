@@ -43,7 +43,7 @@ const Companies = () => {
   // Transform contract action types for company view
   const myActionTypes = actionTypes.map(action => ({
     name: action.name,
-    totalFunded: "N/A", // Would need additional contract queries for funding info
+    totalFunded: action.fundingAmount ? `$${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
     videosAvailable: action.totalVideos,
     tokenPrice: action.price,
     totalPurchased: "N/A", // Would need additional contract queries
@@ -53,35 +53,49 @@ const Companies = () => {
   const availableVideos = [
     {
       actionType: "dancing",
-      videoHash: "QmXx...abc123",
-      creator: "0x123...456",
-      price: "12.50",
+      videoHash: "QmXx4vB2Kc8Nw9aS7",
+      creator: "0x1a2b3c...4d5e6f",
+      price: "15.25",
       quality: "verified",
-      timestamp: "2024-01-15 14:30"
+      timestamp: "2025-08-16 10:15"
     },
     {
-      actionType: "dancing", 
-      videoHash: "QmYy...def456",
-      creator: "0x789...012",
+      actionType: "waving", 
+      videoHash: "QmYy8mT5Jq3Pz1R4",
+      creator: "0x7g8h9i...0j1k2l",
       price: "12.50",
       quality: "verified",
-      timestamp: "2024-01-15 12:15"
+      timestamp: "2025-08-16 09:42"
     },
     {
       actionType: "product_demo",
-      videoHash: "QmZz...ghi789", 
-      creator: "0x345...678",
-      price: "21.74",
+      videoHash: "QmZz2pE7Nx6Qy3M9", 
+      creator: "0x3m4n5o...6p7q8r",
+      price: "28.75",
       quality: "premium",
-      timestamp: "2024-01-15 09:45"
+      timestamp: "2025-08-16 08:33"
+    },
+    {
+      actionType: "greeting",
+      videoHash: "QmAa9qL4Bx2Cy8N1",
+      creator: "0x9s0t1u...2v3w4x",
+      price: "18.00",
+      quality: "standard",
+      timestamp: "2025-08-16 07:20"
     }
   ];
 
+  // Calculate total invested from actual funding amounts
+  const totalInvested = actionTypes.reduce((sum, action) => {
+    const funding = parseFloat(action.fundingAmount || '0');
+    return sum + funding;
+  }, 0);
+
   const stats = [
-    { label: "Active Actions", value: "3", icon: Video, color: "text-primary" },
-    { label: "Total Invested", value: "$9,000", icon: DollarSign, color: "text-success" },
-    { label: "Videos Purchased", value: "156", icon: ShoppingCart, color: "text-accent" },
-    { label: "ROI", value: "+24%", icon: TrendingUp, color: "text-success" }
+    { label: "Active Actions", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
+    { label: "Total Invested", value: `$${totalInvested.toLocaleString()}`, icon: DollarSign, color: "text-success" },
+    { label: "Videos Purchased", value: availableVideos.length.toString(), icon: ShoppingCart, color: "text-accent" },
+    { label: "USDC Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
   ];
 
   const handleCreateActionType = async () => {
@@ -154,10 +168,6 @@ const Companies = () => {
             <p className="text-muted-foreground">
               Request action types and purchase video access for your projects
             </p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-muted-foreground">USDC Balance</p>
-            <p className="text-2xl font-bold text-success">${usdcBalance}</p>
           </div>
         </div>
       </div>
@@ -387,21 +397,17 @@ const Companies = () => {
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">This Month</span>
-                <span className="font-semibold">$2,400 USDC</span>
+                <span className="font-semibold">${(availableVideos.reduce((sum, video) => sum + parseFloat(video.price), 0) * 0.8).toFixed(2)} USDC</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Videos Purchased</span>
-                <span className="font-semibold">48 videos</span>
+                <span className="font-semibold">{availableVideos.length} videos</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Avg. Cost per Video</span>
-                <span className="font-semibold">$50.00</span>
+                <span className="font-semibold">${(availableVideos.reduce((sum, video) => sum + parseFloat(video.price), 0) / availableVideos.length).toFixed(2)}</span>
               </div>
               <Separator />
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Total ROI</span>
-                <span className="font-semibold text-success">+24.5%</span>
-              </div>
             </div>
           </CardContent>
         </Card>

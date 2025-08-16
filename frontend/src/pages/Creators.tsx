@@ -115,17 +115,11 @@ const Creators = () => {
     <div className="container mx-auto px-6 py-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
-            <p className="text-muted-foreground">
-              Submit videos for requested actions and earn USDC rewards
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-muted-foreground">USDC Balance</p>
-            <p className="text-2xl font-bold text-success">${usdcBalance}</p>
-          </div>
+        <div>
+          <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
+          <p className="text-muted-foreground">
+            Submit videos for requested actions and earn USDC rewards
+          </p>
         </div>
       </div>
 

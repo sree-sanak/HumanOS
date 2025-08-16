@@ -21,6 +21,7 @@ export interface ActionType {
   requester: string;
   price: string;
   totalVideos: number;
+  fundingAmount: string;
 }
 
 export interface Submission {
@@ -288,6 +289,107 @@ export const useHumanOS = () => {
     }
   };
 
+  // Get funding amount from liquidity pool reserves
+  const getFundingAmount = async (actionType: string) => {
+    if (!humanOSAddress) return '0';
+    
+    try {
+      // Get the liquidity pool address
+      const liquidityPool = await readContract(config, {
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'liquidityPools',
+        args: [actionType],
+      });
+
+      if (!liquidityPool || liquidityPool === '0x0000000000000000000000000000000000000000') {
+        return '0';
+      }
+
+      // Get the reserves from the Uniswap pair
+      const reserves = await readContract(config, {
+        address: liquidityPool as `0x${string}`,
+        abi: [
+          {
+            "constant": true,
+            "inputs": [],
+            "name": "getReserves",
+            "outputs": [
+              {"name": "reserve0", "type": "uint112"},
+              {"name": "reserve1", "type": "uint112"},
+              {"name": "blockTimestampLast", "type": "uint32"}
+            ],
+            "type": "function"
+          },
+          {
+            "constant": true,
+            "inputs": [],
+            "name": "token0",
+            "outputs": [{"name": "", "type": "address"}],
+            "type": "function"
+          },
+          {
+            "constant": true,
+            "inputs": [],
+            "name": "token1",
+            "outputs": [{"name": "", "type": "address"}],
+            "type": "function"
+          }
+        ],
+        functionName: 'getReserves',
+        args: [],
+      });
+
+      // Get token addresses to determine which reserve is USDC
+      const token0 = await readContract(config, {
+        address: liquidityPool as `0x${string}`,
+        abi: [
+          {
+            "constant": true,
+            "inputs": [],
+            "name": "token0",
+            "outputs": [{"name": "", "type": "address"}],
+            "type": "function"
+          }
+        ],
+        functionName: 'token0',
+        args: [],
+      });
+
+      const token1 = await readContract(config, {
+        address: liquidityPool as `0x${string}`,
+        abi: [
+          {
+            "constant": true,
+            "inputs": [],
+            "name": "token1",
+            "outputs": [{"name": "", "type": "address"}],
+            "type": "function"
+          }
+        ],
+        functionName: 'token1',
+        args: [],
+      });
+
+      const [reserve0, reserve1] = reserves as [bigint, bigint, number];
+      
+      // Determine which token is USDC and return that reserve
+      let usdcReserve: bigint;
+      if ((token0 as string).toLowerCase() === usdcAddress?.toLowerCase()) {
+        usdcReserve = reserve0;
+      } else if ((token1 as string).toLowerCase() === usdcAddress?.toLowerCase()) {
+        usdcReserve = reserve1;
+      } else {
+        return '0';
+      }
+
+      return formatUnits(usdcReserve, 18); // MockUSDC decimals
+    } catch (error) {
+      console.error('Error getting funding amount:', error);
+      return '0';
+    }
+  };
+
   // Load available action types from the contract
   const loadActionTypes = async () => {
     if (!humanOSAddress) return;
@@ -371,6 +473,9 @@ export const useHumanOS = () => {
           // Get token price
           const price = await getTokenPrice(actionTypeName);
 
+          // Get funding amount from liquidity pool
+          const fundingAmount = await getFundingAmount(actionTypeName);
+
           // Count total videos for this action type
           let totalVideos = 0;
           for (let i = 0; i < totalSubmissions; i++) {
@@ -397,6 +502,7 @@ export const useHumanOS = () => {
               requester: requester as string,
               price,
               totalVideos,
+              fundingAmount,
             });
           }
         } catch (err) {
