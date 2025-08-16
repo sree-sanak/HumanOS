@@ -1,28 +1,15 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { AuthButton } from "@/components/AuthButton";
 import { Wallet, Users, Building2, Shield } from "lucide-react";
 
-interface AppNavigationProps {
-  onConnectWallet?: () => void;
-  isWalletConnected?: boolean;
-  walletAddress?: string;
-}
-
-export const AppNavigation: React.FC<AppNavigationProps> = ({
-  onConnectWallet,
-  isWalletConnected,
-  walletAddress
-}) => {
+export const AppNavigation: React.FC = () => {
   const navItems = [
     { to: "/app/creators", label: "Creators", icon: Users },
     { to: "/app/companies", label: "Companies", icon: Building2 },
     { to: "/app/admin", label: "Admin", icon: Shield }
   ];
-
-  const formatAddress = (address: string) => 
-    `${address.slice(0, 6)}...${address.slice(-4)}`;
 
   return (
     <nav className="glass border-b border-border/30 sticky top-0 z-50 backdrop-blur-lg">
@@ -57,22 +44,9 @@ export const AppNavigation: React.FC<AppNavigationProps> = ({
             ))}
           </div>
 
-          {/* Wallet Connection */}
+          {/* Authentication */}
           <div className="flex items-center space-x-4">
-            {isWalletConnected && walletAddress ? (
-              <div className="flex items-center space-x-2 glass px-4 py-2 rounded-lg">
-                <div className="w-2 h-2 bg-success rounded-full animate-pulse" />
-                <span className="text-sm font-mono">{formatAddress(walletAddress)}</span>
-              </div>
-            ) : (
-              <Button 
-                variant="connect" 
-                onClick={onConnectWallet}
-                className="hover:shadow-glow"
-              >
-                Connect Wallet
-              </Button>
-            )}
+            <AuthButton />
           </div>
         </div>
       </div>
