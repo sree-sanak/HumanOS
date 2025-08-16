@@ -1,48 +1,18 @@
 import { useContracts } from './useContracts';
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
-import { parseUnits } from 'viem';
+import { useUSDCApproval } from './useUSDCApproval';
+import { useAccount, useWriteContract } from 'wagmi';
+import { STAKE_AMOUNTS } from '@/config/constants';
 
 export function useCreatorContracts() {
   const { addresses, abis } = useContracts();
-  const { address, isConnected } = useAccount();
+  const { isConnected } = useAccount();
   const { writeContract, data: writeData, isPending } = useWriteContract();
-
-  // Read USDC allowance for staking
-  const { data: usdcAllowance } = useReadContract({
-    address: addresses.MockUSDC,
-    abi: abis.MockUSDC,
-    functionName: 'allowance',
-    args: [address || '0x0', addresses.HumanOS],
-    query: { enabled: !!address }
-  });
-
-  // Read USDC balance
-  const { data: usdcBalance } = useReadContract({
-    address: addresses.MockUSDC,
-    abi: abis.MockUSDC,
-    functionName: 'balanceOf',
-    args: [address || '0x0'],
-    query: { enabled: !!address }
-  });
+  const { usdcAllowance, usdcBalance, checkAndApprove } = useUSDCApproval();
 
   // Submit video with contract interaction
   const submitVideoToContract = async (actionType: string, videoHash: string) => {
-    if (!isConnected) {
-      throw new Error('Wallet not connected');
-    }
-
-    const stakeAmount = parseUnits('10', 18); // 10 USDC
-
-    // Check if we need to approve USDC first
-    if (!usdcAllowance || usdcAllowance < stakeAmount) {
-      await writeContract({
-        address: addresses.MockUSDC,
-        abi: abis.MockUSDC,
-        functionName: 'approve',
-        args: [addresses.HumanOS, stakeAmount],
-      });
-      throw new Error('APPROVAL_REQUIRED');
-    }
+    const approved = await checkAndApprove(STAKE_AMOUNTS.VIDEO_SUBMISSION);
+    if (!approved) return;
 
     // Submit video
     await writeContract({
@@ -69,22 +39,8 @@ export function useCreatorContracts() {
 
   // Challenge a submission
   const challengeSubmission = async (submissionId: number) => {
-    if (!isConnected) {
-      throw new Error('Wallet not connected');
-    }
-
-    const challengeStake = parseUnits('15', 18); // 15 USDC
-
-    // Check if we need to approve USDC first
-    if (!usdcAllowance || usdcAllowance < challengeStake) {
-      await writeContract({
-        address: addresses.MockUSDC,
-        abi: abis.MockUSDC,
-        functionName: 'approve',
-        args: [addresses.HumanOS, challengeStake],
-      });
-      throw new Error('APPROVAL_REQUIRED');
-    }
+    const approved = await checkAndApprove(STAKE_AMOUNTS.CHALLENGE);
+    if (!approved) return;
 
     await writeContract({
       address: addresses.HumanOS,

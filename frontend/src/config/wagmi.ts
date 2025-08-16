@@ -1,16 +1,15 @@
 import { http, createConfig } from 'wagmi'
-import { hardhat, baseSepolia } from 'wagmi/chains'
+import { SUPPORTED_NETWORKS } from './networks'
 import { injected } from 'wagmi/connectors'
 
 export const config = createConfig({
-  chains: [hardhat, baseSepolia],
+  chains: SUPPORTED_NETWORKS,
   connectors: [
     injected(),
   ],
-  transports: {
-    [hardhat.id]: http(),
-    [baseSepolia.id]: http(),
-  },
+  transports: Object.fromEntries(
+    SUPPORTED_NETWORKS.map(chain => [chain.id, http()])
+  ),
 })
 
 declare module 'wagmi' {

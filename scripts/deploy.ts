@@ -53,9 +53,13 @@ async function main() {
   const humanOSAddress = await humanOS.getAddress();
   console.log(`✅ HumanOS: ${humanOSAddress}`);
 
-  // Save addresses to single deployments.json file
+  // Save addresses to frontend deployments.json file
   const fs = require('fs');
-  const filename = 'deployments.json';
+  const frontendDir = './frontend/src/contracts';
+  if (!fs.existsSync(frontendDir)) {
+    fs.mkdirSync(frontendDir, { recursive: true });
+  }
+  const filename = `${frontendDir}/deployments.json`;
   
   // Read existing deployments or create empty object
   let allDeployments: any = {};
@@ -92,8 +96,7 @@ async function main() {
       fs.mkdirSync(frontendDir, { recursive: true });
     }
 
-    // Copy deployments.json to frontend
-    fs.copyFileSync('./deployments.json', `${frontendDir}/deployments.json`);
+    // deployments.json already saved to frontend location
     
     // Copy contract ABIs to frontend
     const contractsToCopy = ['HumanOS', 'ActionToken', 'MockUSDC', 'WETH', 'UniswapV2Factory', 'UniswapV2Router02'];

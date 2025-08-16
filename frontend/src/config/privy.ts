@@ -1,4 +1,4 @@
-import { base } from 'viem/chains';
+import { SUPPORTED_NETWORKS } from './networks';
 
 export const privyConfig = {
   appId: import.meta.env.VITE_PRIVY_APP_ID || 'YOUR_PRIVY_APP_ID',
@@ -13,7 +13,7 @@ export const privyConfig = {
       createOnLogin: 'users-without-wallets',
       requireUserPasswordOnCreate: false,
     },
-    defaultChain: base,
-    supportedChains: [base],
+    defaultChain: SUPPORTED_NETWORKS[0],
+    supportedChains: SUPPORTED_NETWORKS,
   },
 };

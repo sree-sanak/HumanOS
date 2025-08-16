@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   Shield, 
   AlertTriangle, 
@@ -13,11 +14,13 @@ import {
   Download,
   Users,
   Building2,
-  Video
+  Video,
+  Network
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useContracts } from "@/hooks/useContracts";
-import { useAccount, useReadContract, useWriteContract } from 'wagmi';
+import { NETWORK_CONFIG, getNetworkDisplayName, getNetworkName } from "@/config/networks";
+import { useAccount, useReadContract, useWriteContract, useChainId, useSwitchChain } from 'wagmi';
 import { formatUnits } from 'viem';
 
 // All data is now fetched dynamically from the blockchain
@@ -26,9 +29,40 @@ const Admin = () => {
   const [isPaused, setIsPaused] = useState(false);
   const { toast } = useToast();
   
-  const { addresses, abis } = useContracts();
+  const { addresses, abis, chainId } = useContracts();
   const { address, isConnected } = useAccount();
   const { writeContract } = useWriteContract();
+  const currentChainId = useChainId();
+  const { switchChain } = useSwitchChain();
+
+  const networkOptions = Object.values(NETWORK_CONFIG).map(config => ({
+    chainId: config.chain.id,
+    name: config.name,
+    chain: config.chain
+  }));
+
+  const currentNetworkName = getNetworkName(currentChainId);
+  const currentNetwork = networkOptions.find(n => n.chainId === currentChainId);
+
+  const handleNetworkSwitch = async (chainIdStr: string) => {
+    const targetChainId = parseInt(chainIdStr);
+    if (targetChainId === currentChainId) return;
+
+    try {
+      await switchChain({ chainId: targetChainId });
+      toast({
+        title: "Network switched",
+        description: `Switched to ${networkOptions.find(n => n.chainId === targetChainId)?.name}`,
+      });
+    } catch (error) {
+      console.error('Error switching network:', error);
+      toast({
+        title: "Network switch failed",
+        description: "Failed to switch network. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
 
   // Read protocol fees (USDC balance of HumanOS contract)
   const { data: protocolFees } = useReadContract({
@@ -146,16 +180,42 @@ const Admin = () => {
         <p className="text-muted-foreground text-lg">
           Manage challenges, monitor statistics, and control protocol functions
         </p>
-        {isConnected && (
-          <Badge variant="outline" className="px-3 py-1">
-            Connected: {address?.slice(0, 6)}...{address?.slice(-4)}
+        
+        {/* Network Selector */}
+        <div className="flex items-center justify-center gap-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Network className="h-4 w-4" />
+            <span className="text-sm font-medium">Network:</span>
+            <Select value={currentChainId?.toString()} onValueChange={handleNetworkSwitch}>
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="Select network" />
+              </SelectTrigger>
+              <SelectContent>
+                {networkOptions.map((network) => (
+                  <SelectItem key={network.chainId} value={network.chainId.toString()}>
+                    {network.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-center gap-4 flex-wrap">
+          {isConnected && (
+            <Badge variant="outline" className="px-3 py-1">
+              Connected: {address?.slice(0, 6)}...{address?.slice(-4)}
+            </Badge>
+          )}
+          {!isConnected && (
+            <Badge variant="destructive" className="px-3 py-1">
+              Please connect your wallet to use admin functions
+            </Badge>
+          )}
+          <Badge variant="secondary" className="px-3 py-1">
+            {currentNetwork?.name || 'Unknown Network'}
           </Badge>
-        )}
-        {!isConnected && (
-          <Badge variant="destructive" className="px-3 py-1">
-            Please connect your wallet to use admin functions
-          </Badge>
-        )}
+        </div>
       </div>
 
       {/* Protocol Status */}
@@ -259,10 +319,10 @@ const Admin = () => {
           <div className="grid grid-cols-2 gap-4">
             <Card className="glass p-4 hover-lift">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-primary" />
+                <Network className="h-4 w-4 text-primary" />
                 <div>
                   <p className="text-sm text-muted-foreground">Network</p>
-                  <p className="text-lg font-bold">Localhost</p>
+                  <p className="text-lg font-bold">{currentNetworkName}</p>
                 </div>
               </div>
             </Card>
@@ -272,7 +332,7 @@ const Admin = () => {
                 <Building2 className="h-4 w-4 text-secondary" />
                 <div>
                   <p className="text-sm text-muted-foreground">Chain ID</p>
-                  <p className="text-lg font-bold">31337</p>
+                  <p className="text-lg font-bold">{currentChainId}</p>
                 </div>
               </div>
             </Card>

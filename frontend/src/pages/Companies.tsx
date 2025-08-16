@@ -9,127 +9,67 @@ import { Building2, Plus, ShoppingCart, TrendingUp, Video, DollarSign } from "lu
 import { useToast } from "@/hooks/use-toast";
 import { useContracts } from "@/hooks/useContracts";
 import { useActionTypes } from "@/hooks/useActionTypes";
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { useUSDCApproval } from "@/hooks/useUSDCApproval";
+import { useAccount, useWriteContract } from 'wagmi';
 import { parseUnits, formatUnits } from 'viem';
+import { STAKE_AMOUNTS, ERROR_MESSAGES } from "@/config/constants";
 
 // All data is now fetched dynamically from the blockchain
 
 const Companies = () => {
   const [newActionName, setNewActionName] = useState("");
-  const [fundingAmount, setFundingAmount] = useState("");
   const [selectedActionType, setSelectedActionType] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
   const { toast } = useToast();
-  
+
   const { addresses, abis } = useContracts();
   const { address, isConnected } = useAccount();
   const { writeContract } = useWriteContract();
   const { actionTypes, isLoading: actionTypesLoading } = useActionTypes();
-
-  // Read USDC allowance
-  const { data: usdcAllowance } = useReadContract({
-    address: addresses.MockUSDC,
-    abi: abis.MockUSDC,
-    functionName: 'allowance',
-    args: [address || '0x0', addresses.HumanOS],
-    query: { enabled: !!address }
-  });
-
-  // Read USDC balance
-  const { data: usdcBalance } = useReadContract({
-    address: addresses.MockUSDC,
-    abi: abis.MockUSDC,
-    functionName: 'balanceOf',
-    args: [address || '0x0'],
-    query: { enabled: !!address }
-  });
+  const { usdcAllowance, usdcBalance, checkAndApprove } = useUSDCApproval();
 
   const handleCreateActionType = async () => {
-    if (!isConnected) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet first",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!newActionName || !fundingAmount) {
+    if (!newActionName) {
       toast({
         title: "Missing information",
-        description: "Please provide action name and funding amount",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const amount = parseFloat(fundingAmount);
-    if (amount < 100) {
-      toast({
-        title: "Insufficient funding",
-        description: "Minimum funding amount is 100 USDC",
+        description: ERROR_MESSAGES.MISSING_INFORMATION,
         variant: "destructive",
       });
       return;
     }
 
     try {
-      const amountWei = parseUnits(fundingAmount, 18);
-      
-      // Check if we need to approve USDC first
-      if (!usdcAllowance || usdcAllowance < amountWei) {
-        await writeContract({
-          address: addresses.MockUSDC,
-          abi: abis.MockUSDC,
-          functionName: 'approve',
-          args: [addresses.HumanOS, amountWei],
-        });
-        
-        toast({
-          title: "Approval required",
-          description: "Please approve USDC spending first, then try again",
-        });
-        return;
-      }
+      const approved = await checkAndApprove(STAKE_AMOUNTS.ACTION_TYPE_FUNDING);
+      if (!approved) return;
 
       // Create the action type
       await writeContract({
         address: addresses.HumanOS,
         abi: abis.HumanOS,
         functionName: 'requestNewActionType',
-        args: [newActionName, amountWei],
+        args: [newActionName, STAKE_AMOUNTS.ACTION_TYPE_FUNDING],
       });
 
       toast({
         title: "Action type creation initiated!",
-        description: `"${newActionName}" with ${fundingAmount} USDC funding`,
+        description: `"${newActionName}" with 100 USDC funding`,
       });
 
       setNewActionName("");
-      setFundingAmount("");
     } catch (error) {
       console.error('Error creating action type:', error);
       toast({
         title: "Transaction failed",
-        description: "Failed to create action type. Please try again.",
+        description: ERROR_MESSAGES.TRANSACTION_FAILED,
         variant: "destructive",
       });
     }
   };
 
   const handlePurchaseAccess = async () => {
-    if (!isConnected) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet first",
-        variant: "destructive",
-      });
-      return;
-    }
-
     if (!selectedActionType || !purchaseAmount) {
       toast({
-        title: "Missing information", 
+        title: "Missing information",
         description: "Please select action type and purchase amount",
         variant: "destructive",
       });
@@ -138,22 +78,8 @@ const Companies = () => {
 
     try {
       const amountWei = parseUnits(purchaseAmount, 18);
-      
-      // Check if we need to approve USDC first
-      if (!usdcAllowance || usdcAllowance < amountWei) {
-        await writeContract({
-          address: addresses.MockUSDC,
-          abi: abis.MockUSDC,
-          functionName: 'approve',
-          args: [addresses.HumanOS, amountWei],
-        });
-        
-        toast({
-          title: "Approval required",
-          description: "Please approve USDC spending first, then try again",
-        });
-        return;
-      }
+      const approved = await checkAndApprove(amountWei);
+      if (!approved) return;
 
       // Purchase video access
       await writeContract({
@@ -174,7 +100,7 @@ const Companies = () => {
       console.error('Error purchasing access:', error);
       toast({
         title: "Transaction failed",
-        description: "Failed to purchase video access. Please try again.",
+        description: ERROR_MESSAGES.TRANSACTION_FAILED,
         variant: "destructive",
       });
     }
@@ -216,7 +142,7 @@ const Companies = () => {
               Request New Action Type
             </CardTitle>
             <CardDescription>
-              Create a new human action category with USDC funding
+              Create a new human action category with 100 USDC funding
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -231,19 +157,16 @@ const Companies = () => {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="funding">Funding Amount (USDC)</Label>
-              <Input
-                id="funding"
-                type="number"
-                min="100"
-                value={fundingAmount}
-                onChange={(e) => setFundingAmount(e.target.value)}
-                placeholder="Minimum 100 USDC"
-                className="glass"
-              />
-              <p className="text-xs text-muted-foreground">
-                Higher funding = higher token rewards for creators
+            <div className="glass p-4 rounded-lg">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-medium">Funding Amount</Label>
+                <Badge variant="secondary" className="px-3 py-1">
+                  <DollarSign className="h-3 w-3 mr-1" />
+                  100 USDC
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Fixed funding amount to kickstart action type creation
               </p>
             </div>
 
@@ -260,9 +183,9 @@ const Companies = () => {
               </ul>
             </div>
 
-            <Button 
-              onClick={handleCreateActionType} 
-              className="w-full" 
+            <Button
+              onClick={handleCreateActionType}
+              className="w-full"
               variant="glow"
               disabled={!isConnected}
             >
@@ -340,7 +263,7 @@ const Companies = () => {
               </div>
             )}
 
-            <Button 
+            <Button
               onClick={handlePurchaseAccess}
               className="w-full"
               variant="success"
@@ -382,7 +305,7 @@ const Companies = () => {
                     <h3 className="font-semibold">{action.name}</h3>
                     <Video className="h-4 w-4 text-primary" />
                   </div>
-                  
+
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Token Price:</span>
@@ -403,9 +326,9 @@ const Companies = () => {
                   </div>
 
                   <div className="flex gap-2">
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
+                    <Button
+                      size="sm"
+                      variant="outline"
                       className="flex-1"
                       onClick={() => {
                         setSelectedActionType(action.name);

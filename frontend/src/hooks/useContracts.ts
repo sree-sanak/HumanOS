@@ -1,12 +1,13 @@
 import { useChainId } from 'wagmi';
 import deployments from '../contracts/deployments.json';
+import { getNetworkName } from '../config/networks';
 import HumanOSABI from '../contracts/HumanOS.json';
 import ActionTokenABI from '../contracts/ActionToken.json';
 import MockUSDCABI from '../contracts/MockUSDC.json';
 
 export function getContracts(networkName: string = 'localhost') {
   const deployment = deployments[networkName as keyof typeof deployments];
-  
+
   if (!deployment) {
     throw new Error(`No deployment found for network: ${networkName}`);
   }
@@ -20,14 +21,14 @@ export function getContracts(networkName: string = 'localhost') {
       UniswapV2Factory: deployment.contracts.UniswapV2Factory as `0x${string}`,
       UniswapV2Router02: deployment.contracts.UniswapV2Router02 as `0x${string}`,
     },
-    
+
     // Contract ABIs
     abis: {
       HumanOS: HumanOSABI.abi,
       ActionToken: ActionTokenABI.abi,
       MockUSDC: MockUSDCABI.abi,
     },
-    
+
     // Network info
     chainId: deployment.chainId,
     deployer: deployment.deployer,
@@ -42,14 +43,8 @@ export function useContracts() {
   return getContracts(networkName);
 }
 
-// Helper to get network name from chain ID
-export function getNetworkName(chainId: number): string {
-  const networks: { [key: number]: string } = {
-    31337: 'localhost',
-    84532: 'baseSepolia'
-  };
-  return networks[chainId] || 'localhost';
-}
+// Re-export network helper for convenience
+export { getNetworkName } from '../config/networks';
 
 // Example usage in your components:
 /*
@@ -58,7 +53,7 @@ import { useReadContract, useWriteContract } from 'wagmi';
 
 function MyComponent() {
   const { addresses, abis } = getContracts('localhost');
-  
+
   // Read from contract
   const { data: tokenPrice } = useReadContract({
     address: addresses.HumanOS,
@@ -66,10 +61,10 @@ function MyComponent() {
     functionName: 'getTokenPrice',
     args: ['walkingData']
   });
-  
+
   // Write to contract
   const { writeContract } = useWriteContract();
-  
+
   const submitVideo = () => {
     writeContract({
       address: addresses.HumanOS,
@@ -78,7 +73,7 @@ function MyComponent() {
       args: ['walkingData', 'video-hash-123']
     });
   };
-  
+
   return <div>Token Price: {tokenPrice}</div>;
 }
 */
