@@ -1,0 +1,167 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
+*/
+
+@layer base {
+  :root {
+    /* DeFi Dark Theme - Base Colors */
+    --background: 224 25% 5%;
+    --foreground: 210 40% 98%;
+
+    --card: 224 25% 8%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 224 25% 10%;
+    --popover-foreground: 210 40% 98%;
+
+    /* Primary - Electric Blue */
+    --primary: 217 91% 60%;
+    --primary-foreground: 224 25% 5%;
+    --primary-glow: 217 91% 70%;
+
+    /* Secondary - Deep Purple */
+    --secondary: 252 56% 57%;
+    --secondary-foreground: 210 40% 98%;
+
+    /* Muted - Dark Glass */
+    --muted: 224 25% 12%;
+    --muted-foreground: 215 20% 65%;
+
+    /* Accent - Neon Cyan */
+    --accent: 180 100% 50%;
+    --accent-foreground: 224 25% 5%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 224 25% 15%;
+    --input: 224 25% 12%;
+    --ring: 217 91% 60%;
+
+    --radius: 0.75rem;
+
+    /* DeFi Specific Colors */
+    --success: 142 71% 45%;
+    --success-foreground: 210 40% 98%;
+    --warning: 45 93% 47%;
+    --warning-foreground: 224 25% 5%;
+    --info: 204 94% 94%;
+    --info-foreground: 224 25% 5%;
+
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(252 56% 57%), hsl(217 91% 60%));
+    --gradient-secondary: linear-gradient(135deg, hsl(217 91% 60%), hsl(180 100% 50%));
+    --gradient-accent: linear-gradient(135deg, hsl(180 100% 50%), hsl(252 56% 57%));
+    --gradient-glass: linear-gradient(135deg, hsl(224 25% 8% / 0.8), hsl(224 25% 12% / 0.6));
+
+    /* Shadows & Glows */
+    --shadow-glow: 0 0 40px hsl(217 91% 60% / 0.3);
+    --shadow-card: 0 8px 32px hsl(224 25% 3% / 0.5);
+    --shadow-button: 0 4px 16px hsl(217 91% 60% / 0.4);
+
+    /* Animations */
+    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-bounce: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+    --sidebar-background: 0 0% 98%;
+
+    --sidebar-foreground: 240 5.3% 26.1%;
+
+    --sidebar-primary: 240 5.9% 10%;
+
+    --sidebar-primary-foreground: 0 0% 98%;
+
+    --sidebar-accent: 240 4.8% 95.9%;
+
+    --sidebar-accent-foreground: 240 5.9% 10%;
+
+    --sidebar-border: 220 13% 91%;
+
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    /* Keep same values for consistency - we're using dark theme by default */
+    --background: 224 25% 5%;
+    --foreground: 210 40% 98%;
+    --card: 224 25% 8%;
+    --card-foreground: 210 40% 98%;
+    --popover: 224 25% 10%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 224 25% 5%;
+    --secondary: 252 56% 57%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 224 25% 12%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 180 100% 50%;
+    --accent-foreground: 224 25% 5%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 224 25% 15%;
+    --input: 224 25% 12%;
+    --ring: 217 91% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    background: linear-gradient(135deg, hsl(224 25% 5%), hsl(224 25% 8%));
+    min-height: 100vh;
+  }
+
+  /* Glass morphism utility */
+  .glass {
+    background: var(--gradient-glass);
+    backdrop-filter: blur(20px);
+    border: 1px solid hsl(224 25% 15% / 0.3);
+  }
+
+  /* Glow effects */
+  .glow {
+    box-shadow: var(--shadow-glow);
+  }
+
+  .card-glow {
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Hover animations */
+  .hover-lift {
+    transition: var(--transition-smooth);
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-button);
+  }
+
+  /* Gradient text */
+  .gradient-text {
+    background: var(--gradient-primary);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(224 25% 8%);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(217 91% 60%);
+    border-radius: 3px;
+  }
+}
