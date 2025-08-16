@@ -45,7 +45,7 @@ const Companies = () => {
   // Transform contract action types for company view
   const myActionTypes = actionTypes.map(action => ({
     name: action.name,
-    totalFunded: action.fundingAmount ? `$${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
+    totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
     videosAvailable: action.totalVideos,
     tokenPrice: action.price,
     totalPurchased: "N/A", // Would need additional contract queries

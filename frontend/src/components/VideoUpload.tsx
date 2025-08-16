@@ -137,7 +137,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       console.error('Video analysis failed:', error);
       
       let errorMessage = 'AI analysis failed. ';
-      let showFallback = true;
+      const showFallback = true;
       
       if (error instanceof Error) {
         if (error.message.includes('timeout')) {

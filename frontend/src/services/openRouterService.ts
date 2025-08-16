@@ -47,9 +47,9 @@ export class OpenRouterService {
   // Using paid version for better rate limits: $0.049/M tokens
   private readonly primaryModel = 'meta-llama/llama-3.2-11b-vision-instruct';
   private readonly fallbackModels = [
-    'meta-llama/llama-3.2-11b-vision-instruct:free', // Free fallback
-    'google/gemini-flash-1.5:free',
-    'qwen/qwen-2-vl-7b-instruct:free'
+    'openai/gpt-4o-mini', // Reliable fallback
+    'anthropic/claude-3-haiku:beta', // Another fallback
+    'meta-llama/llama-3.2-11b-vision-instruct:free' // Free fallback if available
   ];
 
   constructor(apiKey: string) {
@@ -60,8 +60,8 @@ export class OpenRouterService {
    * Analyze video frames to detect actions using vision models with fallbacks
    */
   async analyzeVideoFrames(frameDataUrls: string[]): Promise<ActionAnalysisResult> {
-    // Use 1-2 frames for analysis
-    const maxFrames = Math.min(2, frameDataUrls.length);
+    // Use just 1 frame to reduce payload size
+    const maxFrames = 1;
     const limitedFrames = frameDataUrls.slice(0, maxFrames);
     
     console.log(`Sending ${limitedFrames.length} frames to OpenRouter`);
@@ -69,8 +69,8 @@ export class OpenRouterService {
     
     const messageContent = this.buildVisionMessageContent(limitedFrames);
     
-    // Try primary model first, then fallbacks
-    const modelsToTry = [this.primaryModel, ...this.fallbackModels];
+    // Just try the primary model and one reliable fallback
+    const modelsToTry = [this.primaryModel, 'openai/gpt-4o-mini'];
     
     for (let i = 0; i < modelsToTry.length; i++) {
       const model = modelsToTry[i];
@@ -115,13 +115,26 @@ export class OpenRouterService {
         }
 
         const data: OpenRouterResponse = await response.json();
+        console.log(`Raw API response from ${model}:`, JSON.stringify(data, null, 2));
         
         if (!data.choices || data.choices.length === 0) {
           throw new Error(`No response from model ${model}`);
         }
 
         const analysisText = data.choices[0].message.content;
-        console.log(`Successfully got response from ${model}`);
+        console.log(`Successfully got response from ${model}, content length: ${analysisText?.length || 0}`);
+        console.log(`Content preview:`, analysisText?.substring(0, 100));
+        
+        // Check if response is empty or just whitespace
+        if (!analysisText || analysisText.trim().length === 0) {
+          console.warn(`Empty response from ${model}, trying next model...`);
+          if (i < modelsToTry.length - 1) {
+            continue;
+          } else {
+            throw new Error('All models returned empty responses');
+          }
+        }
+        
         return this.parseAnalysisResult(analysisText);
 
       } catch (error) {
@@ -151,20 +164,22 @@ export class OpenRouterService {
     const content = [
       {
         type: 'text' as const,
-        text: `Analyze these video frames and determine which action is being performed.
+        text: `Analyze these video frames. What action is the person performing?
 
-ACTIONS:
-- cap_bottle: Person capping/closing a bottle
-- uncap_pen: Person uncapping/removing cap from pen  
-- use_mouse: Person using computer mouse
+Actions to detect:
+1. cap_bottle - Putting a cap on a bottle
+2. uncap_pen - Removing a cap from a pen  
+3. use_mouse - Using a computer mouse
 
-Return only JSON:
+Look at the image(s) and identify what you see. What objects are present? What is the person doing with their hands?
+
+Respond with exactly this format:
 {"detectedAction": "cap_bottle"|"uncap_pen"|"use_mouse"|null, "confidence": 0.0-1.0, "reasoning": "what you see"}`
       }
     ];
 
-    // Add each frame as an image (limit to first 1 frame for testing)
-    frameDataUrls.slice(0, 1).forEach((dataUrl) => {
+    // Add each frame as an image
+    frameDataUrls.forEach((dataUrl) => {
       content.push({
         type: 'image_url' as const,
         image_url: {
@@ -182,6 +197,15 @@ Return only JSON:
   private parseAnalysisResult(analysisText: string): ActionAnalysisResult {
     try {
       console.log('Raw AI response:', analysisText);
+      
+      // Handle empty or very short responses
+      if (!analysisText || analysisText.trim().length < 3) {
+        return {
+          detectedAction: null,
+          confidence: 0,
+          reasoning: 'Empty or invalid AI response'
+        };
+      }
       
       // First check if response contains our action keywords in natural language
       const text = analysisText.toLowerCase();
@@ -273,33 +297,39 @@ Return only JSON:
 
 // Helper function to convert canvas to data URL
 export function canvasToDataUrl(canvas: HTMLCanvasElement): string {
-  // Create a reasonably sized canvas for better recognition
-  const maxSize = 512; // Good balance between quality and size
+  // Create a much smaller canvas to avoid API limits  
+  const maxSize = 256; // Very small to avoid empty responses
   const smallCanvas = document.createElement('canvas');
   const ctx = smallCanvas.getContext('2d');
   
   if (!ctx) {
-    return canvas.toDataURL('image/jpeg', 0.7);
+    return canvas.toDataURL('image/jpeg', 0.8);
   }
   
   // Calculate new dimensions while maintaining aspect ratio
   const { width, height } = canvas;
   const aspectRatio = width / height;
   
-  let newWidth = maxSize;
-  let newHeight = maxSize;
+  let newWidth, newHeight;
   
+  // Handle both portrait and landscape properly
   if (aspectRatio > 1) {
+    // Landscape: width > height
+    newWidth = maxSize;
     newHeight = maxSize / aspectRatio;
   } else {
+    // Portrait: height > width
+    newHeight = maxSize;
     newWidth = maxSize * aspectRatio;
   }
   
   smallCanvas.width = newWidth;
   smallCanvas.height = newHeight;
   
-  // Draw the original canvas onto the smaller one
+  // Draw the original canvas onto the smaller one with better quality
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(canvas, 0, 0, newWidth, newHeight);
   
-  return smallCanvas.toDataURL('image/jpeg', 0.7); // Better quality for recognition
+  return smallCanvas.toDataURL('image/jpeg', 0.8); // Higher quality for better recognition
 }

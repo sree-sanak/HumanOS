@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAccount } from "wagmi";
 import { WalrusVideoClient, VideoRecord } from "@/lib/walrus-client";
 
@@ -8,9 +8,9 @@ export function useWalrusVideos() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const walrusClient = new WalrusVideoClient(address);
+  const walrusClient = useMemo(() => new WalrusVideoClient(address), [address]);
 
-  const refreshVideos = () => {
+  const refreshVideos = useCallback(() => {
     if (!address) {
       setVideos([]);
       return;
@@ -26,7 +26,7 @@ export function useWalrusVideos() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [address, walrusClient]);
 
   const searchVideos = (searchTerm: string): VideoRecord[] => {
     if (!address) return [];
@@ -45,7 +45,7 @@ export function useWalrusVideos() {
 
   useEffect(() => {
     refreshVideos();
-  }, [address]);
+  }, [address, refreshVideos]);
 
   return {
     videos,

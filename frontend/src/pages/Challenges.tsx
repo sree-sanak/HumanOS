@@ -35,7 +35,7 @@ import {
   X
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useHumanOS } from "@/hooks/useHumanOS";
+import { useHumanOS, type Submission } from "@/hooks/useHumanOS";
 
 const Challenges = () => {
   const { authenticated } = usePrivy();
@@ -77,7 +77,7 @@ const Challenges = () => {
     setSelectedSubmission(null);
   };
 
-  const getSubmissionStatus = (submission: any) => {
+  const getSubmissionStatus = (submission: Submission) => {
     if (submission.tokenMinted) return { label: "Completed", color: "bg-green-500" };
     if (submission.challenged && submission.resolved) return { label: "Resolved", color: "bg-blue-500" };
     if (submission.challenged) return { label: "Challenged", color: "bg-red-500" };
@@ -85,7 +85,7 @@ const Challenges = () => {
     return { label: "Open for Challenge", color: "bg-yellow-500" };
   };
 
-  const isChallengeable = (submission: any) => {
+  const isChallengeable = (submission: Submission) => {
     return !submission.challenged && 
            !submission.tokenMinted && 
            Date.now() / 1000 <= submission.challengeDeadline;

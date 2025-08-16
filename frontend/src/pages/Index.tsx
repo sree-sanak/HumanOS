@@ -1,4 +1,3 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,8 +89,8 @@ const Index = () => {
 
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-16">
-            {stats.map((stat, index) => (
-              <div key={index} className="glass p-6 rounded-lg hover-lift">
+            {stats.map((stat) => (
+              <div key={stat.label} className="glass p-6 rounded-lg hover-lift">
                 <div className="flex items-center justify-center mb-2">
                   <stat.icon className="h-6 w-6 text-primary" />
                 </div>
@@ -124,8 +123,8 @@ const Index = () => {
           </div>
 
           <div className="grid md:grid-cols-3 gap-8">
-            {features.map((feature, index) => (
-              <Card key={index} className="glass card-glow hover-lift group">
+            {features.map((feature) => (
+              <Card key={feature.title} className="glass card-glow hover-lift group">
                 <CardHeader className="pb-4">
                   <div className={`w-12 h-12 rounded-lg ${feature.gradient} flex items-center justify-center mb-4`}>
                     <feature.icon className="h-6 w-6 text-white" />

@@ -67,7 +67,7 @@ export class ActionClassifier {
       confidenceThreshold?: number;
     } = {}
   ): Promise<ClassificationResult> {
-    const { numFrames = 2, confidenceThreshold = 0.3 } = options;
+    const { numFrames = 3, confidenceThreshold = 0.3 } = options;
 
     if (!this.isInitialized) {
       await this.initialize();

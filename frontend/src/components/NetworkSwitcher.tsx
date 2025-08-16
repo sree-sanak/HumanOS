@@ -1,4 +1,3 @@
-import React from "react";
 import { useAccount, useChainId, useSwitchChain } from "wagmi";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronDown, Network } from "lucide-react";
 import { SUPPORTED_NETWORKS, getNetworkDisplayName } from "@/config/networks";
 
-export const NetworkSwitcher: React.FC = () => {
+export const NetworkSwitcher = () => {
   const { isConnected } = useAccount();
   const chainId = useChainId();
   const { switchChain, isPending } = useSwitchChain();

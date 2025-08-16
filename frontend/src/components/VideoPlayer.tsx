@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Play, Pause, Download, Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { WalrusVideoClient } from "@/lib/walrus-client";
 
 interface VideoPlayerProps {

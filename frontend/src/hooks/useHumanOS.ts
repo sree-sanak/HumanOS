@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt, useChainId } from 'wagmi';
 import { parseUnits, formatUnits } from 'viem';
 import { toast } from 'sonner';
@@ -392,7 +392,7 @@ export const useHumanOS = () => {
   };
 
   // Load available action types from the contract
-  const loadActionTypes = async () => {
+  const loadActionTypes = useCallback(async () => {
     if (!humanOSAddress) return;
 
     try {
@@ -539,10 +539,10 @@ export const useHumanOS = () => {
     } catch (error) {
       console.error('Error loading action types:', error);
     }
-  };
+  }, [humanOSAddress, nextSubmissionId, getFundingAmount, getTokenPrice]);
 
   // Load all submissions from the contract
-  const loadAllSubmissions = async () => {
+  const loadAllSubmissions = useCallback(async () => {
     if (!humanOSAddress || !nextSubmissionId) return;
 
     try {
@@ -583,10 +583,10 @@ export const useHumanOS = () => {
     } catch (error) {
       console.error('Error loading all submissions:', error);
     }
-  };
+  }, [humanOSAddress, nextSubmissionId]);
 
   // Load submissions for current user
-  const loadUserSubmissions = async () => {
+  const loadUserSubmissions = useCallback(async () => {
     if (!address || !nextSubmissionId) return;
 
     try {
@@ -629,7 +629,7 @@ export const useHumanOS = () => {
     } catch (error) {
       console.error('Error loading user submissions:', error);
     }
-  };
+  }, [address, nextSubmissionId, humanOSAddress]);
 
   // Utility function to format USDC amounts for display
   const formatUSDCAmount = (amount: string) => {
@@ -653,13 +653,13 @@ export const useHumanOS = () => {
       loadActionTypes();
       loadAllSubmissions();
     }
-  }, [nextSubmissionId, humanOSAddress]);
+  }, [nextSubmissionId, humanOSAddress, loadActionTypes, loadAllSubmissions]);
 
   useEffect(() => {
     if (address && nextSubmissionId) {
       loadUserSubmissions();
     }
-  }, [address, nextSubmissionId]);
+  }, [address, nextSubmissionId, loadUserSubmissions]);
 
   useEffect(() => {
     if (isConfirmed) {
@@ -668,7 +668,7 @@ export const useHumanOS = () => {
       loadUserSubmissions();
       loadAllSubmissions();
     }
-  }, [isConfirmed]);
+  }, [isConfirmed, loadActionTypes, loadUserSubmissions, loadAllSubmissions]);
 
   return {
     // State
