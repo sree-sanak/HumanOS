@@ -79,7 +79,7 @@ export const useHumanOS = () => {
     }
 
     try {
-      const amount = parseUnits(usdcAmount, 6); // USDC has 6 decimals
+      const amount = parseUnits(usdcAmount, 18); // MockUSDC has 18 decimals
       
       // First approve USDC spending
       await writeContract({
@@ -113,7 +113,7 @@ export const useHumanOS = () => {
     }
 
     try {
-      const stakeAmount = parseUnits('10', 6); // 10 USDC stake
+      const stakeAmount = parseUnits('10', 18); // 10 USDC stake
       
       // First approve USDC spending
       await writeContract({
@@ -146,7 +146,7 @@ export const useHumanOS = () => {
     }
 
     try {
-      const challengeStake = parseUnits('15', 6); // 15 USDC stake
+      const challengeStake = parseUnits('15', 18); // 15 USDC stake
       
       // First approve USDC spending
       await writeContract({
@@ -201,7 +201,7 @@ export const useHumanOS = () => {
     }
 
     try {
-      const amount = parseUnits(usdcAmount, 6);
+      const amount = parseUnits(usdcAmount, 18);
       
       // First approve USDC spending
       await writeContract({
@@ -281,7 +281,7 @@ export const useHumanOS = () => {
         functionName: 'getTokenPrice',
         args: [actionType],
       });
-      return formatUnits(result as bigint, 6); // USDC decimals
+      return formatUnits(result as bigint, 18); // MockUSDC decimals
     } catch (error) {
       console.error('Error getting token price:', error);
       return '0';
@@ -437,11 +437,11 @@ export const useHumanOS = () => {
               submitter: submission[0],        // address submitter
               actionType: submission[5],       // string actionType (index 5)
               videoHash: submission[6],        // string videoHash (index 6)
-              stakeAmount: formatUnits(submission[2], 6), // uint256 stakeAmount
+              stakeAmount: formatUnits(submission[2], 18), // uint256 stakeAmount
               challengeDeadline: Number(submission[3]),   // uint256 challengeDeadline
               challenged: submission[7],       // bool challenged (index 7)
               challenger: submission[1],       // address challenger
-              challengerStake: formatUnits(submission[4], 6), // uint256 challengerStake
+              challengerStake: formatUnits(submission[4], 18), // uint256 challengerStake
               resolved: submission[8],         // bool resolved (index 8)
               tokenMinted: submission[9],      // bool tokenMinted (index 9)
             });
@@ -458,10 +458,21 @@ export const useHumanOS = () => {
     }
   };
 
+  // Utility function to format USDC amounts for display
+  const formatUSDCAmount = (amount: string) => {
+    const num = parseFloat(amount);
+    // Format with commas and limit to 2 decimal places for currency display
+    return num.toLocaleString('en-US', { 
+      minimumFractionDigits: 0, 
+      maximumFractionDigits: 2 
+    });
+  };
+
   // Format USDC balance for display
   const formatUSDCBalance = () => {
     if (!usdcBalance) return '0';
-    return formatUnits(usdcBalance as bigint, 6);
+    const formatted = formatUnits(usdcBalance as bigint, 18);
+    return formatUSDCAmount(formatted);
   };
 
   useEffect(() => {
