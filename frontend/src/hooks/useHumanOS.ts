@@ -517,7 +517,7 @@ export const useHumanOS = () => {
       }
 
       // Test for known action types in parallel
-      const knownActionTypes = ['dancing', 'use_mouse', 'cap_bottle', 'uncap_pen'];
+      const knownActionTypes = ['dancing', 'use_mouse', 'cap_bottle', 'uncap_pen', 'waving'];
       
       const knownTypePromises = knownActionTypes.map(async (actionType) => {
         try {
@@ -540,6 +540,30 @@ export const useHumanOS = () => {
       });
       
       console.log(`Total discovered action types: ${actionTypesSet.size}`, Array.from(actionTypesSet));
+
+      // Also try to discover any other action types by testing common patterns
+      const additionalTestTypes = ['waving', 'pointing', 'clapping', 'jumping', 'running'];
+      const additionalTypePromises = additionalTestTypes.map(async (actionType) => {
+        if (!actionTypesSet.has(actionType)) {
+          try {
+            const result = await cachedReadContract('actionTokens', [actionType]);
+            if (result && result !== '0x0000000000000000000000000000000000000000') {
+              return actionType;
+            }
+          } catch (error) {
+            // Ignore errors for test types
+          }
+        }
+        return null;
+      });
+      
+      const additionalResults = await Promise.all(additionalTypePromises);
+      additionalResults.forEach(actionType => {
+        if (actionType) {
+          actionTypesSet.add(actionType);
+          console.log(`✅ Additional type ${actionType} exists in contract`);
+        }
+      });
 
       // Load details for all action types in parallel
       const actionTypePromises = Array.from(actionTypesSet).map(async (actionTypeName) => {
@@ -736,6 +760,7 @@ export const useHumanOS = () => {
     isConfirming,
     isConfirmed,
     error,
+    hash,
     
     // Functions
     approveUSDCForActionType,

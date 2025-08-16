@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,36 +29,65 @@ const Companies = () => {
   const [initialFunding, setInitialFunding] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
   const [selectedActionType, setSelectedActionType] = useState("");
+  const [currentStep, setCurrentStep] = useState<'approve' | 'create'>('approve');
+  const [transactionProcessed, setTransactionProcessed] = useState(false);
 
   const {
     actionTypes,
     allSubmissions,
     usdcBalance,
+    approveUSDCForActionType,
     requestNewActionType,
     purchaseVideoAccess,
     isPending,
     isConfirming,
     isConfirmed,
     isLoadingActionTypes,
-    isLoadingSubmissions
+    isLoadingSubmissions,
+    loadActionTypes,
+    loadUserSubmissions,
+    loadAllSubmissions
   } = useHumanOS();
 
   // Transform contract action types for company view - filter to only show user's own action types
   const myActionTypes = useMemo(() => {
     if (isLoadingActionTypes || !authenticated || !address) return [];
     
-    return actionTypes
-      .filter(action => action.requester.toLowerCase() === address.toLowerCase())
-      .map(action => ({
-        name: action.name,
-        totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
-        videosAvailable: action.totalVideos,
-        tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
-        totalPurchased: "N/A", // Would need additional contract queries
-        status: action.totalVideos === 0 ? "no_videos" : 
-               action.totalVideos < 3 ? "low_supply" : "active"
-      }));
+    console.log('All action types:', actionTypes);
+    console.log('Current address:', address);
+    
+    const filtered = actionTypes.filter(action => {
+      console.log(`Action ${action.name}: requester=${action.requester}, matches=${action.requester.toLowerCase() === address.toLowerCase()}`);
+      return action.requester.toLowerCase() === address.toLowerCase();
+    });
+    
+    console.log('Filtered action types for user:', filtered);
+    
+    return filtered.map(action => ({
+      name: action.name,
+      totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
+      videosAvailable: action.totalVideos,
+      tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
+      totalPurchased: "N/A", // Would need additional contract queries
+      status: action.totalVideos === 0 ? "no_videos" : 
+             action.totalVideos < 3 ? "low_supply" : "active"
+    }));
   }, [actionTypes, authenticated, address, isLoadingActionTypes]);
+
+  // Comprehensive data refresh function
+  const refreshAllData = useCallback(async () => {
+    console.log('🔄 Refreshing all Companies page data...');
+    try {
+      await Promise.all([
+        loadActionTypes(),
+        loadUserSubmissions(),
+        loadAllSubmissions()
+      ]);
+      console.log('✅ Companies page data refresh completed');
+    } catch (error) {
+      console.error('❌ Error refreshing Companies page data:', error);
+    }
+  }, [loadActionTypes, loadUserSubmissions, loadAllSubmissions]);
 
   // Transform submissions to available videos format
   const availableVideos = useMemo(() => {
@@ -99,21 +128,58 @@ const Companies = () => {
 
   const handleCreateActionType = async () => {
     if (!newActionType || !initialFunding) return;
-    await requestNewActionType(newActionType, initialFunding);
-    if (isConfirmed) {
-      setNewActionType("");
-      setInitialFunding("");
+    
+    setTransactionProcessed(false); // Reset the flag when starting a new transaction
+    
+    if (currentStep === 'approve') {
+      await approveUSDCForActionType(initialFunding);
+    } else {
+      await requestNewActionType(newActionType, initialFunding);
     }
   };
+
+  // Handle transaction confirmations
+  React.useEffect(() => {
+    if (isConfirmed && !transactionProcessed) {
+      setTransactionProcessed(true); // Mark transaction as processed to prevent re-triggering
+      
+      if (currentStep === 'approve') {
+        // Move to create step after approval is confirmed
+        setTimeout(() => {
+          setCurrentStep('create');
+          // Refresh data after approval
+          refreshAllData();
+        }, 500);
+      } else if (currentStep === 'create') {
+        // Reset form and refresh data after successful creation
+        setTimeout(() => {
+          setNewActionType("");
+          setInitialFunding("");
+          setCurrentStep('approve');
+          // Comprehensive refresh after action type creation
+          refreshAllData();
+        }, 1000);
+      }
+    }
+  }, [isConfirmed, currentStep, transactionProcessed, refreshAllData]);
 
   const handlePurchaseAccess = async (actionType: string) => {
     if (!purchaseAmount) return;
     const numVideos = 1; // For now, purchasing 1 video worth of access
     await purchaseVideoAccess(actionType, numVideos, purchaseAmount);
-    if (isConfirmed) {
-      setPurchaseAmount("");
-    }
   };
+
+  // Refresh data after video purchase transactions
+  React.useEffect(() => {
+    if (isConfirmed && selectedActionType && purchaseAmount) {
+      // This indicates a video purchase transaction just completed
+      setTimeout(() => {
+        setPurchaseAmount("");
+        setSelectedActionType("");
+        refreshAllData();
+      }, 1000);
+    }
+  }, [isConfirmed, selectedActionType, purchaseAmount, refreshAllData]);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -226,12 +292,25 @@ const Companies = () => {
               </div>
 
               <div className="p-4 bg-muted/20 rounded-lg border border-primary/20">
-                <div className="text-xs text-muted-foreground space-y-1">
-                  <p className="font-medium text-primary">How it works:</p>
-                  <p>• 100 tokens will be minted initially</p>
-                  <p>• Your USDC creates the initial liquidity pool</p>
-                  <p>• Token price will increase as supply decreases</p>
-                  <p>• You can purchase video access anytime</p>
+                <div className="text-xs text-muted-foreground space-y-2">
+                  <div className="flex justify-between items-center mb-2">
+                    <p className="font-medium text-primary">Transaction Steps:</p>
+                    <span className="text-xs text-primary">{currentStep === 'approve' ? 'Step 1 of 2' : 'Step 2 of 2'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <div className={`w-2 h-2 rounded-full ${currentStep === 'approve' ? 'bg-primary' : 'bg-green-500'}`}></div>
+                    <span className={currentStep === 'approve' ? 'text-primary' : 'text-green-500'}>Approve USDC spending</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <div className={`w-2 h-2 rounded-full ${currentStep === 'create' ? 'bg-primary' : 'bg-muted-foreground'}`}></div>
+                    <span className={currentStep === 'create' ? 'text-primary' : 'text-muted-foreground'}>Create action type & add liquidity</span>
+                  </div>
+                  <div className="mt-2 pt-2 border-t border-border/30">
+                    <p className="font-medium text-primary">How it works:</p>
+                    <p>• 100 tokens will be minted initially</p>
+                    <p>• Your USDC creates the initial liquidity pool</p>
+                    <p>• Token price will increase as supply decreases</p>
+                  </div>
                 </div>
               </div>
 
@@ -241,7 +320,10 @@ const Companies = () => {
                 className="w-full"
                 variant="glow"
               >
-                {isPending || isConfirming ? 'Creating...' : 'Create Action Type'}
+                {isPending || isConfirming 
+                  ? (currentStep === 'approve' ? 'Approving USDC...' : 'Creating Action Type...') 
+                  : (currentStep === 'approve' ? 'Approve USDC Spending' : 'Create Action Type')
+                }
               </Button>
             </CardContent>
           </Card>
@@ -251,16 +333,26 @@ const Companies = () => {
         <div className="lg:col-span-2">
           <Card className="glass card-glow">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5" />
-                My Action Types
+              <CardTitle className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5" />
+                  My Action Types
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={refreshAllData}
+                  disabled={isLoadingActionTypes || isLoadingSubmissions}
+                >
+                  {(isLoadingActionTypes || isLoadingSubmissions) ? 'Refreshing...' : 'Refresh All'}
+                </Button>
               </CardTitle>
               <CardDescription>
                 Manage your active action types and their performance
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-96 overflow-y-auto">
                 {isLoadingActionTypes ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
