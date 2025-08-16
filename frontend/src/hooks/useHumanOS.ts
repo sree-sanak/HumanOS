@@ -48,7 +48,7 @@ export const useHumanOS = () => {
   const [actionTypes, setActionTypes] = useState<ActionType[]>([]);
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
-  const [pendingChallenges, setPendingChallenges] = useState<any[]>([]);
+  const [pendingChallenges, setPendingChallenges] = useState<Submission[]>([]);
 
   // Get current chain ID and contract addresses
   const chainId = useChainId();

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -6,11 +6,11 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Separator } from "@/components/ui/separator";
-import { 
-  Shield, 
-  AlertTriangle, 
-  CheckCircle, 
-  X, 
+import {
+  Shield,
+  AlertTriangle,
+  CheckCircle,
+  X,
   Eye,
   Pause,
   Play,
@@ -23,78 +23,101 @@ import {
   Download
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
+import { useHumanOS } from "@/hooks/useHumanOS";
+import { formatUnits } from "viem";
 
 const Admin = () => {
   const { authenticated } = usePrivy();
   const [selectedChallenge, setSelectedChallenge] = useState<number | null>(null);
+  const [protocolFees, setProtocolFees] = useState("0");
 
-  // Mock data - in real app, this would come from contracts
-  const pendingChallenges = [
-    {
-      submissionId: 15,
-      actionType: "dancing",
-      submitter: "0x123...456",
-      challenger: "0x789...012",
-      videoHash: "QmXx...abc123",
-      reason: "Motion appears unnatural, potential deepfake",
-      submitterStake: "10.0",
-      challengerStake: "15.0",
-      timestamp: "2024-01-15 14:30",
-      evidence: "Video analysis shows inconsistent lighting"
-    },
-    {
-      submissionId: 18,
-      actionType: "product_demo", 
-      submitter: "0x345...678",
-      challenger: "0x901...234",
-      videoHash: "QmYy...def456",
-      reason: "Product not clearly visible in video",
-      submitterStake: "10.0",
-      challengerStake: "15.0", 
-      timestamp: "2024-01-15 12:15",
-      evidence: "Product shown for less than required 5 seconds"
-    },
-    {
-      submissionId: 22,
-      actionType: "handwaving",
-      submitter: "0x567...890",
-      challenger: "0x123...456", 
-      videoHash: "QmZz...ghi789",
-      reason: "Action not performed as specified",
-      submitterStake: "10.0",
-      challengerStake: "15.0",
-      timestamp: "2024-01-15 09:45",
-      evidence: "Wave direction incorrect according to requirements"
-    }
-  ];
+  const {
+    allSubmissions,
+    actionTypes,
+    usdcBalance,
+    resolveChallenge,
+    withdrawProtocolFees,
+    isPending,
+    isConfirming
+  } = useHumanOS();
+
+  // Get pending challenges from contract data
+  const pendingChallenges = allSubmissions
+    .filter(submission => submission.challenged && !submission.resolved)
+    .map(submission => ({
+      submissionId: submission.id,
+      actionType: submission.actionType,
+      submitter: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-4)}`,
+      challenger: submission.challenger ? `${submission.challenger.slice(0, 6)}...${submission.challenger.slice(-4)}` : 'N/A',
+      videoHash: submission.videoHash,
+      reason: "Challenge submitted", // This would need to be stored in contract for more detail
+      submitterStake: submission.stakeAmount,
+      challengerStake: submission.challengerStake,
+      timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString(),
+      evidence: "Evidence would be stored off-chain or in additional contract storage"
+    }));
+
+  // Calculate protocol stats from real data
+  const totalVideos = allSubmissions.length;
+  const challengedVideos = allSubmissions.filter(s => s.challenged).length;
+  const resolvedChallenges = allSubmissions.filter(s => s.challenged && s.resolved).length;
+  const uniqueUsers = new Set(allSubmissions.map(s => s.submitter)).size;
+
+  // Calculate total value locked from action types funding amounts
+  const totalValueLocked = actionTypes.reduce((total, actionType) => {
+    return total + parseFloat(actionType.fundingAmount || '0');
+  }, 0);
 
   const protocolStats = [
-    { label: "Total Value Locked", value: "$125,000", icon: DollarSign, color: "text-success" },
-    { label: "Active Users", value: "1,247", icon: Users, color: "text-primary" },
-    { label: "Videos Processed", value: "3,891", icon: Video, color: "text-accent" },
-    { label: "Challenges Resolved", value: "127", icon: Gavel, color: "text-warning" }
+    { label: "Revenue", value: `$${totalValueLocked.toLocaleString()}`, icon: DollarSign, color: "text-success" },
+    { label: "Active Users", value: uniqueUsers.toString(), icon: Users, color: "text-primary" },
+    { label: "Videos Processed", value: totalVideos.toString(), icon: Video, color: "text-accent" },
+    { label: "Challenges Resolved", value: resolvedChallenges.toString(), icon: Gavel, color: "text-warning" }
   ];
 
-  const recentActions = [
-    { type: "challenge_resolved", details: "Submission #12 - Challenger was right", timestamp: "2024-01-15 16:30" },
-    { type: "token_minted", details: "1 token minted to 0x123...456", timestamp: "2024-01-15 16:15" },
-    { type: "action_created", details: "New action type 'testimonial' created", timestamp: "2024-01-15 15:45" },
-    { type: "protocol_fee", details: "Protocol fee collected: $50 USDC", timestamp: "2024-01-15 15:30" }
-  ];
+  // Generate recent actions from submissions data
+  const recentActions = allSubmissions
+    .slice(-4) // Get last 4 submissions
+    .reverse()
+    .map(submission => {
+      if (submission.tokenMinted) {
+        return {
+          type: "token_minted",
+          details: `Token minted for submission #${submission.id}`,
+          timestamp: new Date().toLocaleString() // Would use actual timestamp from events
+        };
+      } else if (submission.challenged && submission.resolved) {
+        return {
+          type: "challenge_resolved",
+          details: `Challenge resolved for submission #${submission.id}`,
+          timestamp: new Date().toLocaleString()
+        };
+      } else if (submission.challenged) {
+        return {
+          type: "challenge_submitted",
+          details: `Submission #${submission.id} challenged`,
+          timestamp: new Date().toLocaleString()
+        };
+      } else {
+        return {
+          type: "video_submitted",
+          details: `Video submitted for ${submission.actionType}`,
+          timestamp: new Date().toLocaleString()
+        };
+      }
+    });
 
-  const handleResolveChallenge = (submissionId: number, submitterWasRight: boolean) => {
-    // Handle challenge resolution via contract
-    console.log("Resolving challenge", submissionId, "submitter was right:", submitterWasRight);
+  const handleResolveChallenge = async (submissionId: number, submitterWasRight: boolean) => {
+    await resolveChallenge(submissionId, submitterWasRight);
   };
 
   const handlePauseProtocol = () => {
-    // Handle protocol pause via contract
+    // TODO: Implement protocol pause functionality in contract
     console.log("Pausing protocol");
   };
 
-  const handleWithdrawFees = () => {
-    // Handle protocol fee withdrawal via contract
-    console.log("Withdrawing protocol fees");
+  const handleWithdrawFees = async () => {
+    await withdrawProtocolFees();
   };
 
   if (!authenticated) {
@@ -157,9 +180,13 @@ const Admin = () => {
               <Pause className="h-4 w-4 mr-2" />
               Pause Protocol
             </Button>
-            <Button variant="success" onClick={handleWithdrawFees}>
+            <Button
+              variant="success"
+              onClick={handleWithdrawFees}
+              disabled={isPending || isConfirming}
+            >
               <Download className="h-4 w-4 mr-2" />
-              Withdraw Fees ($2,340)
+              {isPending || isConfirming ? 'Processing...' : 'Withdraw Fees'}
             </Button>
             <Button variant="outline">
               <TrendingUp className="h-4 w-4 mr-2" />
@@ -185,11 +212,11 @@ const Admin = () => {
             <CardContent>
               <div className="space-y-4">
                 {pendingChallenges.map((challenge, index) => (
-                  <div 
-                    key={index} 
+                  <div
+                    key={index}
                     className={`p-4 border rounded-lg cursor-pointer transition-colors ${
-                      selectedChallenge === challenge.submissionId 
-                        ? 'border-primary/50 bg-primary/5' 
+                      selectedChallenge === challenge.submissionId
+                        ? 'border-primary/50 bg-primary/5'
                         : 'border-border/30 hover:border-primary/30'
                     }`}
                     onClick={() => setSelectedChallenge(
@@ -237,27 +264,29 @@ const Admin = () => {
                           </code>
                         </div>
                         <div className="flex gap-2">
-                          <Button 
-                            variant="success" 
+                          <Button
+                            variant="success"
                             size="sm"
+                            disabled={isPending || isConfirming}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleResolveChallenge(challenge.submissionId, true);
                             }}
                           >
                             <CheckCircle className="h-3 w-3 mr-1" />
-                            Submitter Right
+                            {isPending || isConfirming ? 'Processing...' : 'Submitter Right'}
                           </Button>
-                          <Button 
-                            variant="destructive" 
+                          <Button
+                            variant="destructive"
                             size="sm"
+                            disabled={isPending || isConfirming}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleResolveChallenge(challenge.submissionId, false);
                             }}
                           >
                             <X className="h-3 w-3 mr-1" />
-                            Challenger Right
+                            {isPending || isConfirming ? 'Processing...' : 'Challenger Right'}
                           </Button>
                           <Button variant="outline" size="sm">
                             <Eye className="h-3 w-3 mr-1" />
@@ -319,24 +348,26 @@ const Admin = () => {
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Challenge Success Rate</span>
-                <span className="font-semibold text-success">12%</span>
+                <span className="font-semibold text-success">
+                  {challengedVideos > 0 ? `${Math.round((resolvedChallenges / challengedVideos) * 100)}%` : '0%'}
+                </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Average Resolution Time</span>
-                <span className="font-semibold">2.3 hours</span>
+                <span className="text-sm text-muted-foreground">Pending Challenges</span>
+                <span className="font-semibold">{pendingChallenges.length}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Protocol Uptime</span>
-                <span className="font-semibold text-success">99.9%</span>
+                <span className="text-sm text-muted-foreground">Total Challenges</span>
+                <span className="font-semibold">{challengedVideos}</span>
               </div>
               <Separator />
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Active Action Types</span>
-                <span className="font-semibold">18</span>
+                <span className="font-semibold">{actionTypes.length}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Total Liquidity</span>
-                <span className="font-semibold">$125,000 USDC</span>
+                <span className="text-sm text-muted-foreground">Total Revenue</span>
+                <span className="font-semibold">${totalValueLocked.toLocaleString()} USDC</span>
               </div>
             </div>
           </CardContent>
@@ -352,25 +383,25 @@ const Admin = () => {
           <CardContent>
             <div className="space-y-4">
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Protocol Fees (24h)</span>
-                <span className="font-semibold text-success">$234.50</span>
+                <span className="text-sm text-muted-foreground">Revenue</span>
+                <span className="font-semibold text-success">${totalValueLocked.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Transaction Volume</span>
-                <span className="font-semibold">$12,400</span>
+                <span className="text-sm text-muted-foreground">Total Submissions</span>
+                <span className="font-semibold">{totalVideos}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Fee Rate</span>
                 <span className="font-semibold">10%</span>
               </div>
-              <Separator />
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Total Revenue</span>
-                <span className="font-semibold text-success">$8,750</span>
-              </div>
-              <Button variant="outline" className="w-full">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleWithdrawFees}
+                disabled={isPending || isConfirming}
+              >
                 <Download className="h-4 w-4 mr-2" />
-                Export Report
+                {isPending || isConfirming ? 'Processing...' : 'Withdraw Protocol Fees'}
               </Button>
             </div>
           </CardContent>
