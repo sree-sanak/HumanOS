@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt, useChainId } from 'wagmi';
 import { parseUnits, formatUnits } from 'viem';
 import { toast } from 'sonner';
-import { readContract, getPublicClient } from '@wagmi/core';
+import { readContract, getPublicClient, multicall } from '@wagmi/core';
 import { config } from '@/config/wagmi';
 import { getNetworkName } from '@/config/networks';
 
@@ -38,6 +38,33 @@ export interface Submission {
   tokenMinted: boolean;
 }
 
+// Utility functions for rate limiting and caching
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+const retryWithBackoff = async <T>(
+  operation: () => Promise<T>,
+  maxRetries: number = 3,
+  baseDelay: number = 1000
+): Promise<T> => {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (error: any) {
+      // Check if it's a rate limit error
+      if (error?.message?.includes('429') || error?.message?.includes('Too Many Requests')) {
+        if (attempt < maxRetries - 1) {
+          const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
+          console.log(`Rate limited, retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
+          await sleep(delay);
+          continue;
+        }
+      }
+      throw error;
+    }
+  }
+  throw new Error('Max retries exceeded');
+};
+
 export const useHumanOS = () => {
   const { address, isConnected } = useAccount();
   const { writeContract, data: hash, isPending, error } = useWriteContract();
@@ -49,6 +76,9 @@ export const useHumanOS = () => {
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
   const [pendingChallenges, setPendingChallenges] = useState<Submission[]>([]);
+  const [requestCache] = useState(new Map());
+  const [isLoadingActionTypes, setIsLoadingActionTypes] = useState(false);
+  const [isLoadingSubmissions, setIsLoadingSubmissions] = useState(false);
 
   // Get current chain ID and contract addresses
   const chainId = useChainId();
@@ -57,6 +87,36 @@ export const useHumanOS = () => {
   
   const humanOSAddress = networkDeployments?.contracts?.HumanOS;
   const usdcAddress = networkDeployments?.contracts?.MockUSDC;
+
+  // Cached contract read function
+  const cachedReadContract = useCallback(async (functionName: string, args: any[]) => {
+    const cacheKey = `${functionName}-${JSON.stringify(args)}`;
+    
+    if (requestCache.has(cacheKey)) {
+      return requestCache.get(cacheKey);
+    }
+    
+    try {
+      const result = await retryWithBackoff(() => 
+        readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName,
+          args,
+        })
+      );
+      
+      // Cache the result for 30 seconds
+      requestCache.set(cacheKey, result);
+      setTimeout(() => {
+        requestCache.delete(cacheKey);
+      }, 30000);
+      
+      return result;
+    } catch (error) {
+      throw error;
+    }
+  }, [humanOSAddress, requestCache]);
 
   // Read user's USDC balance
   const { data: usdcBalance } = useReadContract({
@@ -273,35 +333,39 @@ export const useHumanOS = () => {
   };
 
   // Get token price
-  const getTokenPrice = async (actionType: string) => {
+  const getTokenPrice = useCallback(async (actionType: string) => {
     if (!humanOSAddress) return '0';
     
     try {
-      const result = await readContract(config, {
-        address: humanOSAddress as `0x${string}`,
-        abi: HumanOSABI.abi,
-        functionName: 'getTokenPrice',
-        args: [actionType],
-      });
+      const result = await retryWithBackoff(() => 
+        readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'getTokenPrice',
+          args: [actionType],
+        })
+      );
       return formatUnits(result as bigint, 18); // MockUSDC decimals
     } catch (error) {
       console.error('Error getting token price:', error);
       return '0';
     }
-  };
+  }, [humanOSAddress]);
 
   // Get funding amount from liquidity pool reserves
-  const getFundingAmount = async (actionType: string) => {
+  const getFundingAmount = useCallback(async (actionType: string) => {
     if (!humanOSAddress) return '0';
     
     try {
       // Get the liquidity pool address
-      const liquidityPool = await readContract(config, {
-        address: humanOSAddress as `0x${string}`,
-        abi: HumanOSABI.abi,
-        functionName: 'liquidityPools',
-        args: [actionType],
-      });
+      const liquidityPool = await retryWithBackoff(() => 
+        readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'liquidityPools',
+          args: [actionType],
+        })
+      );
 
       if (!liquidityPool || liquidityPool === '0x0000000000000000000000000000000000000000') {
         return '0';
@@ -389,136 +453,98 @@ export const useHumanOS = () => {
       console.error('Error getting funding amount:', error);
       return '0';
     }
-  };
+  }, [humanOSAddress, usdcAddress]);
 
   // Load available action types from the contract
   const loadActionTypes = useCallback(async () => {
     if (!humanOSAddress) return;
 
+    setIsLoadingActionTypes(true);
     try {
       const actionTypesSet = new Set<string>();
       const totalSubmissions = Number(nextSubmissionId) || 0;
 
-      // Get action types from all submissions - this is our primary source of truth
-      for (let i = 0; i < totalSubmissions; i++) {
-        try {
-          const submission = await readContract(config, {
-            address: humanOSAddress as `0x${string}`,
-            abi: HumanOSABI.abi,
-            functionName: 'submissions',
-            args: [i],
-          });
-
+      // Use larger batches and parallel processing for better performance
+      if (totalSubmissions > 0) {
+        const BATCH_SIZE = 20; // Increased batch size
+        console.log(`Loading ${totalSubmissions} submissions in parallel batches of ${BATCH_SIZE}...`);
+        
+        // Process all batches in parallel instead of sequentially
+        const batchPromises = [];
+        for (let batchStart = 0; batchStart < totalSubmissions; batchStart += BATCH_SIZE) {
+          const batchEnd = Math.min(batchStart + BATCH_SIZE, totalSubmissions);
+          
+          const batchPromise = Promise.all(
+            Array.from({ length: batchEnd - batchStart }, (_, i) =>
+              retryWithBackoff(() => 
+                readContract(config, {
+                  address: humanOSAddress as `0x${string}`,
+                  abi: HumanOSABI.abi,
+                  functionName: 'submissions',
+                  args: [batchStart + i],
+                })
+              ).catch(() => null)
+            )
+          );
+          
+          batchPromises.push(batchPromise);
+        }
+        
+        // Wait for all batches to complete
+        const allBatchResults = await Promise.all(batchPromises);
+        
+        // Process results
+        allBatchResults.flat().forEach((submission) => {
           if (submission && submission[5]) {
             actionTypesSet.add(submission[5]); // actionType is at index 5
           }
-        } catch (err) {
-          continue;
-        }
+        });
       }
 
-      // Additional discovery: Use a more systematic approach to find all action types
-      // Since we can't easily enumerate all mapping keys, we'll query for action types
-      // that might exist but don't have submissions yet
-      console.log('Discovering additional action types from contract...');
+      // Test for known action types in parallel
+      const knownActionTypes = ['dancing', 'use_mouse', 'cap_bottle', 'uncap_pen'];
       
-      // Test if specific action types exist by querying the contract directly
-      // This will help us understand what's actually in the contract
-      try {
-        console.log('Testing for specific action types...');
-        
-        // Test for 'dancing' since you said it was created successfully
-        const dancingResult = await readContract(config, {
-          address: humanOSAddress as `0x${string}`,
-          abi: HumanOSABI.abi,
-          functionName: 'actionTokens',
-          args: ['dancing'],
-        });
-        console.log('Dancing token address:', dancingResult);
-        
-        // Test for 'use_mouse' from deployment
-        const useMouseResult = await readContract(config, {
-          address: humanOSAddress as `0x${string}`,
-          abi: HumanOSABI.abi,
-          functionName: 'actionTokens',
-          args: ['use_mouse'],
-        });
-        console.log('Use_mouse token address:', useMouseResult);
-        
-        // Add any that exist
-        if (dancingResult && dancingResult !== '0x0000000000000000000000000000000000000000') {
-          actionTypesSet.add('dancing');
-          console.log('✅ Dancing exists in contract');
+      const knownTypePromises = knownActionTypes.map(async (actionType) => {
+        try {
+          const result = await cachedReadContract('actionTokens', [actionType]);
+          if (result && result !== '0x0000000000000000000000000000000000000000') {
+            return actionType;
+          }
+        } catch (error) {
+          console.log(`Failed to test ${actionType}:`, error?.message);
         }
-        
-        if (useMouseResult && useMouseResult !== '0x0000000000000000000000000000000000000000') {
-          actionTypesSet.add('use_mouse');
-          console.log('✅ Use_mouse exists in contract');
+        return null;
+      });
+      
+      const knownResults = await Promise.all(knownTypePromises);
+      knownResults.forEach(actionType => {
+        if (actionType) {
+          actionTypesSet.add(actionType);
+          console.log(`✅ ${actionType} exists in contract`);
         }
-        
-      } catch (testError) {
-        console.log('Direct contract testing failed:', testError);
-      }
+      });
       
       console.log(`Total discovered action types: ${actionTypesSet.size}`, Array.from(actionTypesSet));
 
-      console.log('Found action types:', Array.from(actionTypesSet));
-
-      // Load details for each action type
-      const actionTypesData: ActionType[] = [];
-      
-      for (const actionTypeName of actionTypesSet) {
+      // Load details for all action types in parallel
+      const actionTypePromises = Array.from(actionTypesSet).map(async (actionTypeName) => {
         try {
-          // Get token address
-          const tokenAddress = await readContract(config, {
-            address: humanOSAddress as `0x${string}`,
-            abi: HumanOSABI.abi,
-            functionName: 'actionTokens',
-            args: [actionTypeName],
-          });
+          // Batch all contract calls for this action type in parallel
+          const [tokenAddress, liquidityPool, requester, price, fundingAmount] = await Promise.all([
+            cachedReadContract('actionTokens', [actionTypeName]).catch(() => '0x0000000000000000000000000000000000000000'),
+            cachedReadContract('liquidityPools', [actionTypeName]).catch(() => '0x0000000000000000000000000000000000000000'),
+            cachedReadContract('actionRequesters', [actionTypeName]).catch(() => '0x0000000000000000000000000000000000000000'),
+            getTokenPrice(actionTypeName),
+            getFundingAmount(actionTypeName),
+          ]);
 
-          // Get liquidity pool
-          const liquidityPool = await readContract(config, {
-            address: humanOSAddress as `0x${string}`,
-            abi: HumanOSABI.abi,
-            functionName: 'liquidityPools',
-            args: [actionTypeName],
-          });
-
-          // Get requester
-          const requester = await readContract(config, {
-            address: humanOSAddress as `0x${string}`,
-            abi: HumanOSABI.abi,
-            functionName: 'actionRequesters',
-            args: [actionTypeName],
-          });
-
-          // Get token price
-          const price = await getTokenPrice(actionTypeName);
-
-          // Get funding amount from liquidity pool
-          const fundingAmount = await getFundingAmount(actionTypeName);
-
-          // Count total videos for this action type
-          let totalVideos = 0;
-          for (let i = 0; i < totalSubmissions; i++) {
-            try {
-              const submission = await readContract(config, {
-                address: humanOSAddress as `0x${string}`,
-                abi: HumanOSABI.abi,
-                functionName: 'submissions',
-                args: [i],
-              });
-              if (submission && submission[5] === actionTypeName) {
-                totalVideos++;
-              }
-            } catch (err) {
-              continue;
-            }
-          }
+          // Count videos from already loaded submissions data
+          const totalVideos = allSubmissions.filter(sub => 
+            sub.actionType === actionTypeName && sub.tokenMinted && !sub.challenged
+          ).length;
 
           if (tokenAddress && tokenAddress !== '0x0000000000000000000000000000000000000000') {
-            actionTypesData.push({
+            return {
               name: actionTypeName,
               tokenAddress: tokenAddress as string,
               liquidityPool: liquidityPool as string,
@@ -526,25 +552,31 @@ export const useHumanOS = () => {
               price,
               totalVideos,
               fundingAmount,
-            });
+            };
           }
         } catch (err) {
           console.error(`Error loading action type ${actionTypeName}:`, err);
-          continue;
         }
-      }
+        return null;
+      });
+
+      const actionTypesResults = await Promise.all(actionTypePromises);
+      const actionTypesData = actionTypesResults.filter(Boolean) as ActionType[];
 
       console.log('Loaded action types data:', actionTypesData);
       setActionTypes(actionTypesData);
     } catch (error) {
       console.error('Error loading action types:', error);
+    } finally {
+      setIsLoadingActionTypes(false);
     }
-  }, [humanOSAddress, nextSubmissionId, getFundingAmount, getTokenPrice]);
+  }, [humanOSAddress, nextSubmissionId, getFundingAmount, getTokenPrice, allSubmissions]);
 
   // Load all submissions from the contract
   const loadAllSubmissions = useCallback(async () => {
     if (!humanOSAddress || !nextSubmissionId) return;
 
+    setIsLoadingSubmissions(true);
     try {
       const submissions: Submission[] = [];
       const totalSubmissions = Number(nextSubmissionId);
@@ -582,6 +614,8 @@ export const useHumanOS = () => {
       setAllSubmissions(submissions);
     } catch (error) {
       console.error('Error loading all submissions:', error);
+    } finally {
+      setIsLoadingSubmissions(false);
     }
   }, [humanOSAddress, nextSubmissionId]);
 
@@ -641,25 +675,25 @@ export const useHumanOS = () => {
     });
   };
 
-  // Format USDC balance for display
-  const formatUSDCBalance = () => {
+  // Format USDC balance for display - memoized to prevent recalculation
+  const formattedUSDCBalance = useMemo(() => {
     if (!usdcBalance) return '0';
     const formatted = formatUnits(usdcBalance as bigint, 18);
     return formatUSDCAmount(formatted);
-  };
+  }, [usdcBalance]);
 
   useEffect(() => {
-    if (humanOSAddress) {
+    if (humanOSAddress && nextSubmissionId) {
       loadActionTypes();
       loadAllSubmissions();
     }
-  }, [nextSubmissionId, humanOSAddress, loadActionTypes, loadAllSubmissions]);
+  }, [nextSubmissionId, humanOSAddress]);
 
   useEffect(() => {
-    if (address && nextSubmissionId) {
+    if (address && nextSubmissionId && humanOSAddress) {
       loadUserSubmissions();
     }
-  }, [address, nextSubmissionId, loadUserSubmissions]);
+  }, [address, nextSubmissionId, humanOSAddress]);
 
   useEffect(() => {
     if (isConfirmed) {
@@ -668,7 +702,7 @@ export const useHumanOS = () => {
       loadUserSubmissions();
       loadAllSubmissions();
     }
-  }, [isConfirmed, loadActionTypes, loadUserSubmissions, loadAllSubmissions]);
+  }, [isConfirmed]);
 
   return {
     // State
@@ -676,7 +710,11 @@ export const useHumanOS = () => {
     userSubmissions,
     allSubmissions,
     pendingChallenges,
-    usdcBalance: formatUSDCBalance(),
+    usdcBalance: formattedUSDCBalance,
+    
+    // Loading states
+    isLoadingActionTypes,
+    isLoadingSubmissions,
     
     // Transaction state
     isPending,

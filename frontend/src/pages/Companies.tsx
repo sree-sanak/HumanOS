@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,10 +20,12 @@ import {
   Download
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
+import { useAccount } from "wagmi";
 import { useHumanOS } from "@/hooks/useHumanOS";
 
 const Companies = () => {
   const { authenticated } = usePrivy();
+  const { address } = useAccount();
   const [newActionType, setNewActionType] = useState("");
   const [initialFunding, setInitialFunding] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
@@ -31,7 +33,6 @@ const Companies = () => {
 
   const {
     actionTypes,
-    userSubmissions,
     allSubmissions,
     usdcBalance,
     requestNewActionType,
@@ -39,42 +40,56 @@ const Companies = () => {
     isPending,
     isConfirming,
     isConfirmed,
-    error
+    isLoadingActionTypes,
+    isLoadingSubmissions
   } = useHumanOS();
 
-  // Transform contract action types for company view
-  const myActionTypes = actionTypes.map(action => ({
-    name: action.name,
-    totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
-    videosAvailable: action.totalVideos,
-    tokenPrice: action.price,
-    totalPurchased: "N/A", // Would need additional contract queries
-    status: action.totalVideos > 5 ? "active" : "low_supply"
-  }));
+  // Transform contract action types for company view - filter to only show user's own action types
+  const myActionTypes = useMemo(() => {
+    if (isLoadingActionTypes || !authenticated || !address) return [];
+    
+    return actionTypes
+      .filter(action => action.requester.toLowerCase() === address.toLowerCase())
+      .map(action => ({
+        name: action.name,
+        totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
+        videosAvailable: action.totalVideos,
+        tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
+        totalPurchased: "N/A", // Would need additional contract queries
+        status: action.totalVideos === 0 ? "no_videos" : 
+               action.totalVideos < 3 ? "low_supply" : "active"
+      }));
+  }, [actionTypes, authenticated, address, isLoadingActionTypes]);
 
   // Transform submissions to available videos format
-  const availableVideos = allSubmissions
-    .filter(submission => submission.tokenMinted && !submission.challenged) // Only show successful, unchallenged submissions
-    .map(submission => {
-      // Find the corresponding action type to get price info
-      const actionType = actionTypes.find(at => at.name === submission.actionType);
+  const availableVideos = useMemo(() => {
+    if (isLoadingSubmissions) return [];
+    
+    return allSubmissions
+      .filter(submission => submission.tokenMinted && !submission.challenged) // Only show successful, unchallenged submissions
+      .map(submission => {
+        // Find the corresponding action type to get price info
+        const actionType = actionTypes.find(at => at.name === submission.actionType);
 
-      return {
-        actionType: submission.actionType,
-        videoHash: submission.videoHash,
-        creator: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-6)}`,
-        price: actionType?.price || submission.stakeAmount, // Use action type price or stake amount
-        quality: submission.stakeAmount && parseFloat(submission.stakeAmount) > 20 ? "premium" :
-                submission.stakeAmount && parseFloat(submission.stakeAmount) > 10 ? "verified" : "standard",
-        timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString() // Convert from Unix timestamp
-      };
-    });
+        return {
+          actionType: submission.actionType,
+          videoHash: submission.videoHash,
+          creator: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-6)}`,
+          price: actionType?.price || submission.stakeAmount, // Use action type price or stake amount
+          quality: submission.stakeAmount && parseFloat(submission.stakeAmount) > 20 ? "premium" :
+                  submission.stakeAmount && parseFloat(submission.stakeAmount) > 10 ? "verified" : "standard",
+          timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString() // Convert from Unix timestamp
+        };
+      });
+  }, [allSubmissions, actionTypes, isLoadingSubmissions]);
 
-  // Calculate total invested from actual funding amounts
-  const totalInvested = actionTypes.reduce((sum, action) => {
-    const funding = parseFloat(action.fundingAmount || '0');
-    return sum + funding;
-  }, 0);
+  // Calculate total invested from user's own action types only
+  const totalInvested = useMemo(() => {
+    return myActionTypes.reduce((sum, action) => {
+      const funding = parseFloat(action.totalFunded.replace(/,/g, '') || '0');
+      return sum + funding;
+    }, 0);
+  }, [myActionTypes]);
 
   const stats = [
     { label: "Active Actions", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
@@ -107,6 +122,8 @@ const Companies = () => {
         return <Badge variant="outline" className="text-green-500 border-green-500/30">Active</Badge>;
       case "low_supply":
         return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Low Supply</Badge>;
+      case "no_videos":
+        return <Badge variant="outline" className="text-gray-500 border-gray-500/30">No Videos</Badge>;
       case "paused":
         return <Badge variant="outline" className="text-red-500 border-red-500/30">Paused</Badge>;
       default:
@@ -245,7 +262,12 @@ const Companies = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {myActionTypes.length === 0 ? (
+                {isLoadingActionTypes ? (
+                  <div className="text-center p-8 text-muted-foreground">
+                    <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p>Loading your action types...</p>
+                  </div>
+                ) : myActionTypes.length === 0 ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
                     <p>No action types created yet.</p>
@@ -347,7 +369,14 @@ const Companies = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {availableVideos.length === 0 ? (
+              {isLoadingSubmissions ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
+                    <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p>Loading available videos...</p>
+                  </TableCell>
+                </TableRow>
+              ) : availableVideos.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
                     <Video className="h-12 w-12 mx-auto mb-4 opacity-50" />
