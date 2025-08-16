@@ -101,7 +101,7 @@ const Creators = () => {
 
   if (!authenticated) {
     return (
-      <div className="container mx-auto px-6 py-12">
+      <div className="container mx-auto px-6 pt-24 pb-12">
         <div className="max-w-md mx-auto text-center space-y-6">
           <div className="p-8 glass rounded-lg">
             <Wallet className="h-12 w-12 mx-auto mb-4 text-primary" />
