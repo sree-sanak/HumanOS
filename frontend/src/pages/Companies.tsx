@@ -52,24 +52,24 @@ const Companies = () => {
   // Transform contract action types for company view - filter to only show user's own action types
   const myActionTypes = useMemo(() => {
     if (isLoadingActionTypes || !authenticated || !address) return [];
-    
+
     console.log('All action types:', actionTypes);
     console.log('Current address:', address);
-    
+
     const filtered = actionTypes.filter(action => {
       console.log(`Action ${action.name}: requester=${action.requester}, matches=${action.requester.toLowerCase() === address.toLowerCase()}`);
       return action.requester.toLowerCase() === address.toLowerCase();
     });
-    
+
     console.log('Filtered action types for user:', filtered);
-    
+
     return filtered.map(action => ({
       name: action.name,
       totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
       videosAvailable: action.totalVideos,
       tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
       totalPurchased: "N/A", // Would need additional contract queries
-      status: action.totalVideos === 0 ? "no_videos" : 
+      status: action.totalVideos === 0 ? "no_videos" :
              action.totalVideos < 3 ? "low_supply" : "active"
     }));
   }, [actionTypes, authenticated, address, isLoadingActionTypes]);
@@ -92,7 +92,7 @@ const Companies = () => {
   // Transform submissions to available videos format
   const availableVideos = useMemo(() => {
     if (isLoadingSubmissions) return [];
-    
+
     return allSubmissions
       .filter(submission => submission.tokenMinted && !submission.challenged) // Only show successful, unchallenged submissions
       .map(submission => {
@@ -120,17 +120,17 @@ const Companies = () => {
   }, [myActionTypes]);
 
   const stats = [
-    { label: "Active Actions", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
+    { label: "Active Campaigns", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
     { label: "Total Invested", value: `$${totalInvested.toLocaleString()}`, icon: DollarSign, color: "text-success" },
     { label: "Videos Available", value: availableVideos.length.toString(), icon: ShoppingCart, color: "text-accent" },
-    { label: "USDC Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
+    { label: "Account Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
   ];
 
   const handleCreateActionType = async () => {
     if (!newActionType || !initialFunding) return;
-    
+
     setTransactionProcessed(false); // Reset the flag when starting a new transaction
-    
+
     if (currentStep === 'approve') {
       await approveUSDCForActionType(initialFunding);
     } else {
@@ -142,7 +142,7 @@ const Companies = () => {
   React.useEffect(() => {
     if (isConfirmed && !transactionProcessed) {
       setTransactionProcessed(true); // Mark transaction as processed to prevent re-triggering
-      
+
       if (currentStep === 'approve') {
         // Move to create step after approval is confirmed
         setTimeout(() => {
@@ -281,36 +281,23 @@ const Companies = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="initial-funding">Initial Funding (USDC)</Label>
+                <Label htmlFor="initial-funding">Initial Funding ($)</Label>
                 <Input
                   id="initial-funding"
                   type="number"
-                  placeholder="Minimum 100 USDC"
+                  placeholder="Minimum $100"
                   value={initialFunding}
                   onChange={(e) => setInitialFunding(e.target.value)}
                 />
               </div>
 
               <div className="p-4 bg-muted/20 rounded-lg border border-primary/20">
-                <div className="text-xs text-muted-foreground space-y-2">
-                  <div className="flex justify-between items-center mb-2">
-                    <p className="font-medium text-primary">Transaction Steps:</p>
-                    <span className="text-xs text-primary">{currentStep === 'approve' ? 'Step 1 of 2' : 'Step 2 of 2'}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <div className={`w-2 h-2 rounded-full ${currentStep === 'approve' ? 'bg-primary' : 'bg-green-500'}`}></div>
-                    <span className={currentStep === 'approve' ? 'text-primary' : 'text-green-500'}>Approve USDC spending</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <div className={`w-2 h-2 rounded-full ${currentStep === 'create' ? 'bg-primary' : 'bg-muted-foreground'}`}></div>
-                    <span className={currentStep === 'create' ? 'text-primary' : 'text-muted-foreground'}>Create action type & add liquidity</span>
-                  </div>
-                  <div className="mt-2 pt-2 border-t border-border/30">
-                    <p className="font-medium text-primary">How it works:</p>
-                    <p>• 100 tokens will be minted initially</p>
-                    <p>• Your USDC creates the initial liquidity pool</p>
-                    <p>• Token price will increase as supply decreases</p>
-                  </div>
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-primary">How it works:</p>
+                  <p>• Your funding creates a reward pool for creators</p>
+                  <p>• Video prices increase as more creators participate</p>
+                  <p>• You can purchase video access anytime</p>
+                  <p>• Higher demand = better quality submissions</p>
                 </div>
               </div>
 
@@ -320,10 +307,7 @@ const Companies = () => {
                 className="w-full"
                 variant="glow"
               >
-                {isPending || isConfirming 
-                  ? (currentStep === 'approve' ? 'Approving USDC...' : 'Creating Action Type...') 
-                  : (currentStep === 'approve' ? 'Approve USDC Spending' : 'Create Action Type')
-                }
+                {isPending || isConfirming ? 'Processing...' : 'Create Action Request'}
               </Button>
             </CardContent>
           </Card>
@@ -336,7 +320,7 @@ const Companies = () => {
               <CardTitle className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-5 w-5" />
-                  My Action Types
+                  My Campaigns
                 </div>
                 <Button
                   variant="outline"
@@ -348,7 +332,7 @@ const Companies = () => {
                 </Button>
               </CardTitle>
               <CardDescription>
-                Manage your active action types and their performance
+                Manage your active video campaigns and their performance
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -356,13 +340,13 @@ const Companies = () => {
                 {isLoadingActionTypes ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
-                    <p>Loading your action types...</p>
+                    <p>Loading your campaigns...</p>
                   </div>
                 ) : myActionTypes.length === 0 ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>No action types created yet.</p>
-                    <p className="text-sm">Create your first action type to get started.</p>
+                    <p>No campaigns created yet.</p>
+                    <p className="text-sm">Create your first campaign to get started.</p>
                   </div>
                 ) : (
                   myActionTypes.map((action, index) => (
@@ -374,9 +358,9 @@ const Companies = () => {
                             {getStatusBadge(action.status)}
                           </div>
                           <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground">
-                            <span>Total Funded: ${action.totalFunded}</span>
+                            <span>Total Invested: ${action.totalFunded}</span>
                             <span>Videos Available: {action.videosAvailable}</span>
-                            <span>Current Token Price: ${action.tokenPrice || 'N/A'}</span>
+                            <span>Current Video Price: ${action.tokenPrice || 'N/A'}</span>
                             <span>Total Purchased: ${action.totalPurchased}</span>
                           </div>
                         </div>
@@ -391,7 +375,7 @@ const Companies = () => {
                             onClick={() => setSelectedActionType(action.name)}
                           >
                             <ShoppingCart className="h-3 w-3 mr-1" />
-                            Buy Access
+                            Purchase Videos
                           </Button>
                         </div>
                       </div>
@@ -419,17 +403,17 @@ const Companies = () => {
           <div className="mb-4 space-y-4">
             <div className="flex gap-4 items-end">
               <div className="space-y-2">
-                <Label htmlFor="purchase-amount">Amount in USDC</Label>
+                <Label htmlFor="purchase-amount">Purchase Amount ($)</Label>
                 <Input
                   id="purchase-amount"
-                  placeholder="Amount in USDC"
+                  placeholder="Amount in dollars"
                   value={purchaseAmount}
                   onChange={(e) => setPurchaseAmount(e.target.value)}
                   className="max-w-xs"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="selected-action">Selected Action</Label>
+                <Label htmlFor="selected-action">Selected Campaign</Label>
                 <div className="max-w-xs p-2 bg-muted/20 rounded border">
                   {selectedActionType ? (
                     <span className="capitalize text-sm">{selectedActionType.replace('_', ' ')}</span>
@@ -443,7 +427,7 @@ const Companies = () => {
                 disabled={!purchaseAmount || !selectedActionType || isPending || isConfirming}
                 onClick={() => selectedActionType && handlePurchaseAccess(selectedActionType)}
               >
-                {isPending || isConfirming ? 'Purchasing...' : 'Purchase Video Access'}
+                {isPending || isConfirming ? 'Processing...' : 'Purchase Videos'}
               </Button>
             </div>
           </div>
@@ -451,11 +435,11 @@ const Companies = () => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Action Type</TableHead>
+                <TableHead>Campaign</TableHead>
                 <TableHead>Creator</TableHead>
                 <TableHead>Quality</TableHead>
                 <TableHead>Price</TableHead>
-                <TableHead>Timestamp</TableHead>
+                <TableHead>Date</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -486,7 +470,7 @@ const Companies = () => {
                     </TableCell>
                     <TableCell>{getQualityBadge(video.quality)}</TableCell>
                     <TableCell className="text-success">
-                      ${parseFloat(video.price).toFixed(2)} USDC
+                      ${parseFloat(video.price).toFixed(2)}
                     </TableCell>
                     <TableCell className="text-sm">{video.timestamp}</TableCell>
                     <TableCell>
