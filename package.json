@@ -1,0 +1,33 @@
+{
+  "name": "human-os",
+  "version": "1.0.0",
+  "description": "HumanOS 🤖 Tokenizing human actions for the future of robotics. A decentralized marketplace where users earn tokens by uploading POV videos of human actions, and companies purchase these tokens to access training data for humanoid robots.",
+  "main": "index.js",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy": "hardhat ignition deploy ignition/modules/HumanOS.js",
+    "node": "hardhat node",
+    "clean": "hardhat clean"
+  },
+  "keywords": [
+    "blockchain",
+    "solidity",
+    "hardhat",
+    "ethereum",
+    "defi",
+    "tokenization",
+    "robotics",
+    "ai",
+    "marketplace",
+    "decentralized"
+  ],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.4.0",
+    "hardhat": "^2.22.0"
+  }
+}
