@@ -91,8 +91,17 @@ export class VideoFrameExtractor {
             // Get image data
             const imageData = this.ctx.getImageData(0, 0, canvasWidth, canvasHeight);
             
+            // Create a new canvas with the same image data
+            const frameCanvas = document.createElement('canvas');
+            frameCanvas.width = canvasWidth;
+            frameCanvas.height = canvasHeight;
+            const frameCtx = frameCanvas.getContext('2d');
+            if (frameCtx) {
+              frameCtx.putImageData(imageData, 0, 0);
+            }
+
             frames.push({
-              canvas: this.canvas.cloneNode(true) as HTMLCanvasElement,
+              canvas: frameCanvas,
               timestamp: this.video.currentTime,
               imageData: imageData
             });

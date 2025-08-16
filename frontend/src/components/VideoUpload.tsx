@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload, Video, AlertCircle, CheckCircle, X, Play, Pause, Brain, Zap } from 'lucide-react';
+import { Upload, Video, AlertCircle, CheckCircle, X, Brain, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { actionClassifier, ActionClassifier } from '@/services/actionClassifier';
 import type { ActionType } from '@/hooks/useHumanOS';
@@ -29,7 +29,6 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [videoHash, setVideoHash] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   
   // Action detection state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -100,11 +99,19 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     setAnalysisError(null);
     
     try {
-      toast.info('🧠 Analyzing video with AI...', { duration: 5000 });
+      toast.info('🧠 Analyzing video with AI...', { duration: 10000 });
+      
+      // Add initialization timeout and better error handling
+      const initPromise = actionClassifier.initialize();
+      const initTimeout = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('AI model initialization timeout')), 150000) // 2.5 min
+      );
+      
+      await Promise.race([initPromise, initTimeout]);
       
       const result = await actionClassifier.classifyVideo(file, {
         numFrames: 3, // Reduce frames for faster processing
-        confidenceThreshold: 0.25 // Lower threshold for better detection
+        confidenceThreshold: 0.2 // Lower threshold for better detection
       });
       
       if (result.detectedAction) {
@@ -123,29 +130,32 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       } else {
         toast.warning('🤔 Could not detect a supported action in this video');
         setAnalysisError('No supported action detected. Please ensure your video clearly shows one of: capping bottle, uncapping pen, or using mouse.');
+        setShowManualSelection(true);
       }
     } catch (error) {
       console.error('Video analysis failed:', error);
       
       let errorMessage = 'AI analysis failed. ';
       if (error instanceof Error) {
-        if (error.message.includes('timeout')) {
-          errorMessage += 'Model loading timed out - please try again.';
+        if (error.message.includes('timeout') || error.message.includes('initialization timeout')) {
+          errorMessage += 'Model loading timed out. Please check your internet connection and try again.';
         } else if (error.message.includes('fetch') || error.message.includes('network')) {
-          errorMessage += 'Check your internet connection and try again.';
-        } else if (error.message.includes('wasm')) {
-          errorMessage += 'Your browser may not support this feature.';
+          errorMessage += 'Network error. Please check your internet connection and try again.';
+        } else if (error.message.includes('wasm') || error.message.includes('WebAssembly')) {
+          errorMessage += 'Your browser may not support AI features. Please try manual selection.';
+        } else if (error.message.includes('registerBackend')) {
+          errorMessage += 'AI features not available in this browser. Please use manual selection.';
         } else {
-          errorMessage += 'Please try again or contact support.';
+          errorMessage += 'Please try again or use manual selection.';
         }
       } else {
-        errorMessage += 'Please try again.';
+        errorMessage += 'Please try again or use manual selection.';
       }
       
       setAnalysisError(errorMessage);
       toast.error(errorMessage);
       
-      // Show manual selection as fallback
+      // Always show manual selection as fallback
       setShowManualSelection(true);
     } finally {
       setIsAnalyzing(false);
@@ -199,16 +209,6 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     }
   };
 
-  const toggleVideoPlayback = () => {
-    if (!videoRef.current) return;
-    
-    if (isPlaying) {
-      videoRef.current.pause();
-    } else {
-      videoRef.current.play();
-    }
-    setIsPlaying(!isPlaying);
-  };
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
@@ -291,21 +291,16 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
                 ref={videoRef}
                 src={URL.createObjectURL(selectedFile)}
                 className="w-full h-48 object-cover"
+                controls
+                preload="metadata"
                 onLoadedMetadata={() => {
                   if (videoRef.current) {
                     videoRef.current.currentTime = 1; // Show first frame
                   }
                 }}
               />
-              <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={toggleVideoPlayback}
-                  className="bg-black/50 text-white hover:bg-black/70"
-                >
-                  {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
-                </Button>
+              <div className="absolute top-2 left-2 bg-black/50 text-white px-2 py-1 rounded text-xs">
+                Video Preview
               </div>
               
               {/* AI Analysis Overlay */}
