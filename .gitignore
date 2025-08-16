@@ -1,1 +1,4 @@
 .claude
+artifacts
+cache
+node_modules
