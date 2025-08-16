@@ -20,12 +20,24 @@ import {
   Download
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
+import { useHumanOS } from "@/hooks/useHumanOS";
 
 const Companies = () => {
   const { authenticated } = usePrivy();
   const [newActionType, setNewActionType] = useState("");
   const [initialFunding, setInitialFunding] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
+  const [selectedActionType, setSelectedActionType] = useState("");
+  
+  const {
+    usdcBalance,
+    requestNewActionType,
+    purchaseVideoAccess,
+    isPending,
+    isConfirming,
+    isConfirmed,
+    error
+  } = useHumanOS();
 
   // Mock data - in real app, this would come from contracts
   const myActionTypes = [
@@ -147,10 +159,18 @@ const Companies = () => {
     <div className="container mx-auto px-6 py-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold gradient-text">Company Dashboard</h1>
-        <p className="text-muted-foreground">
-          Request action types and purchase video access for your projects
-        </p>
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-3xl font-bold gradient-text">Company Dashboard</h1>
+            <p className="text-muted-foreground">
+              Request action types and purchase video access for your projects
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground">USDC Balance</p>
+            <p className="text-2xl font-bold text-success">${usdcBalance}</p>
+          </div>
+        </div>
       </div>
 
       {/* Stats Overview */}
@@ -327,10 +347,14 @@ const Companies = () => {
                       <Button 
                         variant="outline" 
                         size="sm"
-                        onClick={() => handlePurchaseAccess(video.actionType)}
+                        onClick={() => {
+                          setSelectedActionType(video.actionType);
+                          handlePurchaseAccess(video.actionType);
+                        }}
+                        disabled={isPending || isConfirming}
                       >
                         <ShoppingCart className="h-3 w-3 mr-1" />
-                        Buy
+                        {isPending || isConfirming ? 'Buying...' : 'Buy'}
                       </Button>
                       <Button variant="ghost" size="sm">
                         <Eye className="h-3 w-3 mr-1" />

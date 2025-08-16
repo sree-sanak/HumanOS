@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt } from 'wagmi';
+import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt, useChainId } from 'wagmi';
 import { parseUnits, formatUnits } from 'viem';
 import { toast } from 'sonner';
+import { readContract } from '@wagmi/core';
+import { config } from '@/config/wagmi';
+import { getNetworkName } from '@/config/networks';
 
 // Import contract ABIs
 import HumanOSABI from '@/contracts/HumanOS.json';
@@ -45,9 +48,13 @@ export const useHumanOS = () => {
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
   const [pendingChallenges, setPendingChallenges] = useState<any[]>([]);
 
-  // Contract addresses from deployments
-  const humanOSAddress = deployments.HumanOS;
-  const usdcAddress = deployments.MockUSDC;
+  // Get current chain ID and contract addresses
+  const chainId = useChainId();
+  const networkName = getNetworkName(chainId);
+  const networkDeployments = deployments[networkName as keyof typeof deployments];
+  
+  const humanOSAddress = networkDeployments?.contracts?.HumanOS;
+  const usdcAddress = networkDeployments?.contracts?.MockUSDC;
 
   // Read user's USDC balance
   const { data: usdcBalance } = useReadContract({
@@ -265,8 +272,10 @@ export const useHumanOS = () => {
 
   // Get token price
   const getTokenPrice = async (actionType: string) => {
+    if (!humanOSAddress) return '0';
+    
     try {
-      const result = await readContract({
+      const result = await readContract(config, {
         address: humanOSAddress as `0x${string}`,
         abi: HumanOSABI.abi,
         functionName: 'getTokenPrice',
@@ -290,7 +299,7 @@ export const useHumanOS = () => {
       // This is a simplified version - in production you'd want to use events or indexing
       for (let i = 0; i < totalSubmissions; i++) {
         try {
-          const submission = await readContract({
+          const submission = await readContract(config, {
             address: humanOSAddress as `0x${string}`,
             abi: HumanOSABI.abi,
             functionName: 'submissions',
@@ -369,9 +378,3 @@ export const useHumanOS = () => {
   };
 };
 
-// Helper function for readContract (would need to import from wagmi)
-const readContract = async (config: any) => {
-  // This would use wagmi's readContract function
-  // For now, returning null as placeholder
-  return null;
-};

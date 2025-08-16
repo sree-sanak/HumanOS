@@ -21,11 +21,26 @@ import {
   Play
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
+import { useHumanOS } from "@/hooks/useHumanOS";
+import { VideoUpload } from "@/components/VideoUpload";
 
 const Creators = () => {
   const { authenticated } = usePrivy();
   const [selectedActionType, setSelectedActionType] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoHash, setVideoHash] = useState("");
+  
+  const {
+    usdcBalance,
+    userSubmissions,
+    submitVideo,
+    claimToken,
+    challengeSubmission,
+    isPending,
+    isConfirming,
+    isConfirmed,
+    error
+  } = useHumanOS();
 
   // Mock data - in real app, this would come from contracts
   const actionTypes = [
@@ -35,35 +50,6 @@ const Creators = () => {
     { name: "clapping", reward: "6.8", totalVideos: 34, competition: "low" },
   ];
 
-  const userSubmissions = [
-    {
-      id: 1,
-      actionType: "dancing",
-      status: "pending",
-      submitTime: "2024-01-15 14:30",
-      challengeDeadline: "2024-01-16 14:30",
-      staked: "10.0",
-      reward: "12.5"
-    },
-    {
-      id: 2,
-      actionType: "handwaving", 
-      status: "approved",
-      submitTime: "2024-01-14 09:15",
-      challengeDeadline: "2024-01-15 09:15",
-      staked: "10.0",
-      reward: "8.2"
-    },
-    {
-      id: 3,
-      actionType: "jumping",
-      status: "challenged",
-      submitTime: "2024-01-13 16:45",
-      challengeDeadline: "2024-01-14 16:45",
-      staked: "10.0",
-      reward: "15.0"
-    }
-  ];
 
   const stats = [
     { label: "Total Earned", value: "$128.50", icon: DollarSign, color: "text-success" },
@@ -92,10 +78,15 @@ const Creators = () => {
     }
   };
 
-  const handleSubmitVideo = () => {
-    if (!selectedActionType || !videoFile) return;
-    // Handle video submission to contract
-    console.log("Submitting video for action type:", selectedActionType);
+  const handleSubmitVideo = async () => {
+    if (!selectedActionType || !videoFile || !videoHash) return;
+    await submitVideo(selectedActionType, videoHash);
+    // Clear form on success
+    if (isConfirmed) {
+      setSelectedActionType("");
+      setVideoFile(null);
+      setVideoHash("");
+    }
   };
 
   if (!authenticated) {
@@ -118,10 +109,18 @@ const Creators = () => {
     <div className="container mx-auto px-6 py-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
-        <p className="text-muted-foreground">
-          Submit videos for requested actions and earn USDC rewards
-        </p>
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
+            <p className="text-muted-foreground">
+              Submit videos for requested actions and earn USDC rewards
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground">USDC Balance</p>
+            <p className="text-2xl font-bold text-success">${usdcBalance}</p>
+          </div>
+        </div>
       </div>
 
       {/* Stats Overview */}
@@ -176,53 +175,20 @@ const Creators = () => {
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="video-upload">Video File</Label>
-                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
-                  <input
-                    id="video-upload"
-                    type="file"
-                    accept="video/*"
-                    onChange={handleVideoUpload}
-                    className="hidden"
-                  />
-                  <label 
-                    htmlFor="video-upload" 
-                    className="cursor-pointer flex flex-col items-center space-y-2"
-                  >
-                    <Upload className="h-8 w-8 text-muted-foreground" />
-                    <div className="text-sm">
-                      {videoFile ? (
-                        <span className="text-primary">{videoFile.name}</span>
-                      ) : (
-                        <>
-                          <span className="text-muted-foreground">Click to upload video</span>
-                          <br />
-                          <span className="text-xs text-muted-foreground">MP4, MOV, AVI up to 100MB</span>
-                        </>
-                      )}
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              <div className="p-4 bg-muted/20 rounded-lg border border-warning/20">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="h-4 w-4 text-warning mt-0.5" />
-                  <div className="text-xs text-muted-foreground">
-                    <p className="font-medium text-warning mb-1">Stake Required: 10 USDC</p>
-                    <p>Your stake will be returned after the 24-hour challenge period if no valid challenges are made.</p>
-                  </div>
-                </div>
-              </div>
+              {selectedActionType && (
+                <VideoUpload
+                  actionType={selectedActionType}
+                  onVideoUploaded={(hash) => setVideoHash(hash)}
+                />
+              )}
 
               <Button 
                 onClick={handleSubmitVideo}
-                disabled={!selectedActionType || !videoFile}
+                disabled={!selectedActionType || !videoHash || isPending || isConfirming}
                 className="w-full"
                 variant="glow"
               >
-                Submit Video (Stake 10 USDC)
+                {isPending || isConfirming ? 'Submitting...' : 'Submit Video (Stake 10 USDC)'}
               </Button>
             </CardContent>
           </Card>
@@ -311,36 +277,55 @@ const Creators = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {userSubmissions.map((submission) => (
-                <TableRow key={submission.id}>
-                  <TableCell className="font-medium capitalize">
-                    {submission.actionType}
-                  </TableCell>
-                  <TableCell>{getStatusBadge(submission.status)}</TableCell>
-                  <TableCell>{submission.submitTime}</TableCell>
-                  <TableCell>{submission.challengeDeadline}</TableCell>
-                  <TableCell>${submission.staked} USDC</TableCell>
-                  <TableCell className="text-success">${submission.reward} USDC</TableCell>
-                  <TableCell>
-                    {submission.status === "pending" && (
-                      <Button variant="outline" size="sm">
-                        Claim Token
-                      </Button>
-                    )}
-                    {submission.status === "approved" && (
-                      <Badge variant="outline" className="text-green-500 border-green-500/30">
-                        <CheckCircle className="h-3 w-3 mr-1" />
-                        Claimed
-                      </Badge>
-                    )}
-                    {submission.status === "challenged" && (
-                      <Button variant="destructive" size="sm">
-                        View Challenge
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {userSubmissions.map((submission) => {
+                const canClaim = !submission.challenged && 
+                               !submission.tokenMinted && 
+                               Date.now() / 1000 >= submission.challengeDeadline;
+                const status = submission.tokenMinted ? "approved" : 
+                              submission.challenged ? "challenged" : "pending";
+                
+                return (
+                  <TableRow key={submission.id}>
+                    <TableCell className="font-medium capitalize">
+                      {submission.actionType}
+                    </TableCell>
+                    <TableCell>{getStatusBadge(status)}</TableCell>
+                    <TableCell>{new Date(submission.challengeDeadline * 1000 - 24 * 60 * 60 * 1000).toLocaleString()}</TableCell>
+                    <TableCell>{new Date(submission.challengeDeadline * 1000).toLocaleString()}</TableCell>
+                    <TableCell>${submission.stakeAmount} USDC</TableCell>
+                    <TableCell className="text-success">1 Token</TableCell>
+                    <TableCell>
+                      {canClaim && (
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => claimToken(submission.id)}
+                          disabled={isPending || isConfirming}
+                        >
+                          {isPending || isConfirming ? 'Claiming...' : 'Claim Token'}
+                        </Button>
+                      )}
+                      {submission.tokenMinted && (
+                        <Badge variant="outline" className="text-green-500 border-green-500/30">
+                          <CheckCircle className="h-3 w-3 mr-1" />
+                          Claimed
+                        </Badge>
+                      )}
+                      {submission.challenged && (
+                        <Button variant="destructive" size="sm">
+                          View Challenge
+                        </Button>
+                      )}
+                      {!canClaim && !submission.tokenMinted && !submission.challenged && (
+                        <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">
+                          <Clock className="h-3 w-3 mr-1" />
+                          Waiting
+                        </Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>
