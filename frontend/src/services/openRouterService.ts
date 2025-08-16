@@ -183,55 +183,82 @@ Return only JSON:
     try {
       console.log('Raw AI response:', analysisText);
       
-      // Try multiple ways to extract JSON from the response
-      let jsonString = '';
+      // First check if response contains our action keywords in natural language
+      const text = analysisText.toLowerCase();
       
-      // Method 1: Look for JSON between curly braces
+      // Method 1: Look for action mentions with bullet points or lists
+      if (text.includes('cap_bottle') || (text.includes('cap') && text.includes('bottle'))) {
+        // Extract confidence if mentioned
+        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
+        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+        
+        return {
+          detectedAction: 'cap_bottle',
+          confidence: Math.min(1, confidence),
+          reasoning: 'Detected bottle capping action from AI response'
+        };
+      }
+      
+      if (text.includes('uncap_pen') || (text.includes('uncap') && text.includes('pen'))) {
+        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
+        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+        
+        return {
+          detectedAction: 'uncap_pen',
+          confidence: Math.min(1, confidence),
+          reasoning: 'Detected pen uncapping action from AI response'
+        };
+      }
+      
+      if (text.includes('use_mouse') || (text.includes('mouse') && (text.includes('using') || text.includes('click')))) {
+        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
+        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+        
+        return {
+          detectedAction: 'use_mouse',
+          confidence: Math.min(1, confidence),
+          reasoning: 'Detected mouse usage action from AI response'
+        };
+      }
+      
+      // Method 2: Try to extract JSON if present
       const jsonMatch = analysisText.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/);
       if (jsonMatch) {
-        jsonString = jsonMatch[0];
-      } else {
-        // Method 2: Look for JSON-like patterns with quoted fields
-        const altMatch = analysisText.match(/"detectedAction"\s*:\s*[^}]+\}/);
-        if (altMatch) {
-          jsonString = '{' + altMatch[0];
-        } else {
-          // Method 3: Manual parsing if response contains the fields
-          const actionMatch = analysisText.match(/(?:detectedAction|action)["']?\s*:\s*["']?([^"',\s}]+)/i);
-          const confidenceMatch = analysisText.match(/confidence["']?\s*:\s*([0-9.]+)/i);
-          const reasoningMatch = analysisText.match(/reasoning["']?\s*:\s*["']([^"']+)/i);
-          
-          if (actionMatch) {
-            const action = actionMatch[1].replace(/['"]/g, '');
-            const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.5;
-            const reasoning = reasoningMatch ? reasoningMatch[1] : 'Action detected from text parsing';
-            
-            return {
-              detectedAction: ['cap_bottle', 'uncap_pen', 'use_mouse'].includes(action) ? action : null,
-              confidence: Math.max(0, Math.min(1, confidence)),
-              reasoning
-            };
-          }
-          
-          throw new Error('No recognizable JSON or action data found in response');
+        try {
+          const result = JSON.parse(jsonMatch[0]);
+          return {
+            detectedAction: result.detectedAction || null,
+            confidence: Math.max(0, Math.min(1, result.confidence || 0)),
+            reasoning: result.reasoning || 'Parsed from JSON response'
+          };
+        } catch (e) {
+          // JSON parsing failed, continue to other methods
         }
       }
-
-      console.log('Extracted JSON string:', jsonString);
-      const result = JSON.parse(jsonString);
       
+      // Method 3: Look for "no action" or negative responses
+      if (text.includes('no action') || text.includes('cannot detect') || text.includes('not visible')) {
+        return {
+          detectedAction: null,
+          confidence: 0,
+          reasoning: 'No supported action detected by AI'
+        };
+      }
+      
+      // If we can't parse anything meaningful
       return {
-        detectedAction: result.detectedAction || null,
-        confidence: Math.max(0, Math.min(1, result.confidence || 0)),
-        reasoning: result.reasoning || 'No reasoning provided'
+        detectedAction: null,
+        confidence: 0,
+        reasoning: 'Could not parse AI response'
       };
+      
     } catch (error) {
       console.error('Failed to parse analysis result:', error);
       console.error('Original response text:', analysisText);
       return {
         detectedAction: null,
         confidence: 0,
-        reasoning: `Failed to parse AI response: ${analysisText.substring(0, 100)}...`
+        reasoning: `Failed to parse AI response`
       };
     }
   }

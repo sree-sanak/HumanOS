@@ -3,12 +3,13 @@ import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { AuthButton } from "@/components/AuthButton";
 import { NetworkSwitcher } from "@/components/NetworkSwitcher";
-import { Wallet, Users, Building2, Shield } from "lucide-react";
+import { Wallet, Users, Building2, Shield, Flag } from "lucide-react";
 
 export const AppNavigation: React.FC = () => {
   const navItems = [
     { to: "/creators", label: "Creators", icon: Users },
     { to: "/companies", label: "Companies", icon: Building2 },
+    { to: "/challenges", label: "Challenges", icon: Flag },
     { to: "/admin", label: "Admin", icon: Shield }
   ];
 
