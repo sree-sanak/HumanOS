@@ -125,6 +125,83 @@ async function main() {
     console.log(`⚠️ Could not copy to frontend: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 
+  // Seed the system with initial data
+  console.log("\n🌱 Seeding system with initial data...");
+  
+  // Give deployer some MockUSDC for testing
+  const usdcAmount = ethers.parseUnits("1000", 18); // 1000 USDC
+  await mockUSDC.mint(deployer.address, usdcAmount);
+  console.log(`✅ Minted ${ethers.formatUnits(usdcAmount, 18)} USDC to deployer`);
+
+  // Define action types based on the video files we have
+  const actionTypes = [
+    {
+      name: "cap_bottle",
+      description: "Capping a bottle", 
+      fundingAmount: ethers.parseUnits("200", 18), // 200 USDC
+      videoHash: "QmCapBottleHashExample123" // Placeholder for the cap_bottle.mp4 video
+    },
+    {
+      name: "uncap_pen", 
+      description: "Uncapping a pen",
+      fundingAmount: ethers.parseUnits("150", 18), // 150 USDC
+      videoHash: "QmUncapPenHashExample456" // Placeholder for the uncap_pen.mp4 video
+    },
+    {
+      name: "use_mouse",
+      description: "Using a computer mouse", 
+      fundingAmount: ethers.parseUnits("100", 18), // 100 USDC
+      videoHash: "QmUseMouseHashExample789" // Placeholder for the use_mouse.mp4 video
+    }
+  ];
+
+  // Approve HumanOS to spend USDC for action type creation
+  const totalFunding = actionTypes.reduce((sum, action) => sum + action.fundingAmount, 0n);
+  await mockUSDC.approve(humanOSAddress, totalFunding);
+  console.log(`✅ Approved ${ethers.formatUnits(totalFunding, 18)} USDC for HumanOS`);
+
+  // Create action types
+  for (const actionType of actionTypes) {
+    try {
+      console.log(`  📝 Creating action type: ${actionType.name}`);
+      const tx = await humanOS.requestNewActionType(actionType.name, actionType.fundingAmount);
+      await tx.wait();
+      console.log(`  ✅ ${actionType.name} - funded with ${ethers.formatUnits(actionType.fundingAmount, 18)} USDC`);
+    } catch (error) {
+      console.log(`  ❌ Failed to create ${actionType.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  // Submit some initial videos to demonstrate the system
+  console.log("\n📹 Submitting initial video demonstrations...");
+  
+  // Submit videos for only 2 action types (leaving one without submissions for testing)
+  const actionTypesToSubmit = actionTypes.slice(0, 2); // Only first 2 action types
+  
+  // Approve USDC for video submissions (10 USDC stake per submission)
+  const stakePerSubmission = ethers.parseUnits("10", 18);
+  const totalStakes = stakePerSubmission * BigInt(actionTypesToSubmit.length);
+  await mockUSDC.approve(humanOSAddress, totalStakes);
+  
+  for (const actionType of actionTypesToSubmit) {
+    try {
+      console.log(`  📤 Submitting video for: ${actionType.name}`);
+      const tx = await humanOS.submitVideo(actionType.name, actionType.videoHash);
+      await tx.wait();
+      console.log(`  ✅ Video submitted for ${actionType.name} (Hash: ${actionType.videoHash})`);
+    } catch (error) {
+      console.log(`  ❌ Failed to submit video for ${actionType.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  console.log("\n💾 System seeded successfully!");
+  console.log("📋 Summary:");
+  console.log(`  • Created ${actionTypes.length} action types`);
+  console.log(`  • Submitted ${actionTypesToSubmit.length} demo videos`);
+  console.log(`  • Total funding: ${ethers.formatUnits(totalFunding, 18)} USDC`);
+  console.log(`  • Videos will be claimable after 24-hour challenge period`);
+  console.log(`  • Action type "${actionTypes[2].name}" has no submissions (available for creators)`);
+
   // Show verification commands for testnet
   if (networkName === "baseSepolia") {
     console.log("\n🔍 Verify contracts with:");

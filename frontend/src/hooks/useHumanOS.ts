@@ -288,6 +288,130 @@ export const useHumanOS = () => {
     }
   };
 
+  // Load available action types from the contract
+  const loadActionTypes = async () => {
+    if (!humanOSAddress) return;
+
+    try {
+      const actionTypesSet = new Set<string>();
+      const totalSubmissions = Number(nextSubmissionId) || 0;
+
+      // First try to get action types from submissions if any exist
+      if (totalSubmissions > 0) {
+        for (let i = 0; i < totalSubmissions; i++) {
+          try {
+            const submission = await readContract(config, {
+              address: humanOSAddress as `0x${string}`,
+              abi: HumanOSABI.abi,
+              functionName: 'submissions',
+              args: [i],
+            });
+
+            if (submission && submission[5]) {
+              actionTypesSet.add(submission[5]); // actionType is at index 5
+            }
+          } catch (err) {
+            continue;
+          }
+        }
+      }
+
+      // If we don't have submissions, try common action types based on our seeded data
+      const knownActionTypes = ['cap_bottle', 'uncap_pen', 'use_mouse'];
+      
+      for (const actionType of knownActionTypes) {
+        try {
+          const tokenAddress = await readContract(config, {
+            address: humanOSAddress as `0x${string}`,
+            abi: HumanOSABI.abi,
+            functionName: 'actionTokens',
+            args: [actionType],
+          });
+
+          if (tokenAddress && tokenAddress !== '0x0000000000000000000000000000000000000000') {
+            actionTypesSet.add(actionType);
+          }
+        } catch (err) {
+          // Action type doesn't exist, continue
+          continue;
+        }
+      }
+
+      console.log('Found action types:', Array.from(actionTypesSet));
+
+      // Load details for each action type
+      const actionTypesData: ActionType[] = [];
+      
+      for (const actionTypeName of actionTypesSet) {
+        try {
+          // Get token address
+          const tokenAddress = await readContract(config, {
+            address: humanOSAddress as `0x${string}`,
+            abi: HumanOSABI.abi,
+            functionName: 'actionTokens',
+            args: [actionTypeName],
+          });
+
+          // Get liquidity pool
+          const liquidityPool = await readContract(config, {
+            address: humanOSAddress as `0x${string}`,
+            abi: HumanOSABI.abi,
+            functionName: 'liquidityPools',
+            args: [actionTypeName],
+          });
+
+          // Get requester
+          const requester = await readContract(config, {
+            address: humanOSAddress as `0x${string}`,
+            abi: HumanOSABI.abi,
+            functionName: 'actionRequesters',
+            args: [actionTypeName],
+          });
+
+          // Get token price
+          const price = await getTokenPrice(actionTypeName);
+
+          // Count total videos for this action type
+          let totalVideos = 0;
+          for (let i = 0; i < totalSubmissions; i++) {
+            try {
+              const submission = await readContract(config, {
+                address: humanOSAddress as `0x${string}`,
+                abi: HumanOSABI.abi,
+                functionName: 'submissions',
+                args: [i],
+              });
+              if (submission && submission[5] === actionTypeName) {
+                totalVideos++;
+              }
+            } catch (err) {
+              continue;
+            }
+          }
+
+          if (tokenAddress && tokenAddress !== '0x0000000000000000000000000000000000000000') {
+            actionTypesData.push({
+              name: actionTypeName,
+              tokenAddress: tokenAddress as string,
+              liquidityPool: liquidityPool as string,
+              requester: requester as string,
+              price,
+              totalVideos,
+            });
+          }
+        } catch (err) {
+          console.error(`Error loading action type ${actionTypeName}:`, err);
+          continue;
+        }
+      }
+
+      console.log('Loaded action types data:', actionTypesData);
+      setActionTypes(actionTypesData);
+    } catch (error) {
+      console.error('Error loading action types:', error);
+    }
+  };
+
   // Load submissions for current user
   const loadUserSubmissions = async () => {
     if (!address || !nextSubmissionId) return;
@@ -307,18 +431,19 @@ export const useHumanOS = () => {
           });
 
           if (submission && submission[0].toLowerCase() === address.toLowerCase()) {
+            console.log('Raw submission data:', submission);
             submissions.push({
               id: i,
-              submitter: submission[0],
-              actionType: submission[7],
-              videoHash: submission[8],
-              stakeAmount: formatUnits(submission[2], 6),
-              challengeDeadline: Number(submission[3]),
-              challenged: submission[9],
-              challenger: submission[1],
-              challengerStake: formatUnits(submission[4], 6),
-              resolved: submission[10],
-              tokenMinted: submission[11],
+              submitter: submission[0],        // address submitter
+              actionType: submission[5],       // string actionType (index 5)
+              videoHash: submission[6],        // string videoHash (index 6)
+              stakeAmount: formatUnits(submission[2], 6), // uint256 stakeAmount
+              challengeDeadline: Number(submission[3]),   // uint256 challengeDeadline
+              challenged: submission[7],       // bool challenged (index 7)
+              challenger: submission[1],       // address challenger
+              challengerStake: formatUnits(submission[4], 6), // uint256 challengerStake
+              resolved: submission[8],         // bool resolved (index 8)
+              tokenMinted: submission[9],      // bool tokenMinted (index 9)
             });
           }
         } catch (err) {
@@ -340,6 +465,12 @@ export const useHumanOS = () => {
   };
 
   useEffect(() => {
+    if (humanOSAddress) {
+      loadActionTypes();
+    }
+  }, [nextSubmissionId, humanOSAddress]);
+
+  useEffect(() => {
     if (address && nextSubmissionId) {
       loadUserSubmissions();
     }
@@ -348,6 +479,7 @@ export const useHumanOS = () => {
   useEffect(() => {
     if (isConfirmed) {
       // Reload data after successful transaction
+      loadActionTypes();
       loadUserSubmissions();
     }
   }, [isConfirmed]);
@@ -375,6 +507,7 @@ export const useHumanOS = () => {
     withdrawProtocolFees,
     getTokenPrice,
     loadUserSubmissions,
+    loadActionTypes,
   };
 };
 

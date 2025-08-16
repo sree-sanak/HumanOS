@@ -31,6 +31,7 @@ const Creators = () => {
   const [videoHash, setVideoHash] = useState("");
   
   const {
+    actionTypes,
     usdcBalance,
     userSubmissions,
     submitVideo,
@@ -42,21 +43,26 @@ const Creators = () => {
     error
   } = useHumanOS();
 
-  // Mock data - in real app, this would come from contracts
-  const actionTypes = [
-    { name: "dancing", reward: "12.5", totalVideos: 47, competition: "medium" },
-    { name: "handwaving", reward: "8.2", totalVideos: 23, competition: "low" },
-    { name: "jumping", reward: "15.0", totalVideos: 89, competition: "high" },
-    { name: "clapping", reward: "6.8", totalVideos: 34, competition: "low" },
-  ];
 
+  // Calculate stats from real data
+  const calculateStats = () => {
+    const totalSubmissions = userSubmissions.length;
+    const approvedSubmissions = userSubmissions.filter(s => s.tokenMinted).length;
+    const pendingSubmissions = userSubmissions.filter(s => !s.challenged && !s.tokenMinted && Date.now() / 1000 < s.challengeDeadline).length;
+    const successRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
+    
+    // Calculate total earned (1 token per approved submission, roughly equivalent to token price)
+    const totalEarned = approvedSubmissions > 0 ? (approvedSubmissions * 10).toFixed(2) : "0.00"; // Rough estimate
+    
+    return [
+      { label: "Total Earned", value: `$${totalEarned}`, icon: DollarSign, color: "text-success" },
+      { label: "Videos Submitted", value: totalSubmissions.toString(), icon: Video, color: "text-primary" },
+      { label: "Success Rate", value: `${successRate}%`, icon: TrendingUp, color: "text-accent" },
+      { label: "Pending Review", value: pendingSubmissions.toString(), icon: Clock, color: "text-warning" }
+    ];
+  };
 
-  const stats = [
-    { label: "Total Earned", value: "$128.50", icon: DollarSign, color: "text-success" },
-    { label: "Videos Submitted", value: "23", icon: Video, color: "text-primary" },
-    { label: "Success Rate", value: "87%", icon: TrendingUp, color: "text-accent" },
-    { label: "Pending Review", value: "3", icon: Clock, color: "text-warning" }
-  ];
+  const stats = calculateStats();
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -161,16 +167,19 @@ const Creators = () => {
                     <SelectValue placeholder="Select action type" />
                   </SelectTrigger>
                   <SelectContent>
-                    {actionTypes.map((action) => (
-                      <SelectItem key={action.name} value={action.name}>
-                        <div className="flex items-center justify-between w-full">
-                          <span className="capitalize">{action.name}</span>
-                          <Badge variant="outline" className="ml-2">
-                            ${action.reward} USDC
-                          </Badge>
-                        </div>
-                      </SelectItem>
-                    ))}
+                    {actionTypes.map((action) => {
+                      const rewardEstimate = parseFloat(action.price) > 0 ? parseFloat(action.price).toFixed(2) : "10.00";
+                      return (
+                        <SelectItem key={action.name} value={action.name}>
+                          <div className="flex items-center justify-between w-full">
+                            <span className="capitalize">{action.name.replace('_', ' ')}</span>
+                            <Badge variant="outline" className="ml-2">
+                              ~${rewardEstimate} USDC
+                            </Badge>
+                          </div>
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
               </div>
@@ -208,44 +217,59 @@ const Creators = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {actionTypes.map((action, index) => (
-                  <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h4 className="font-semibold capitalize">{action.name}</h4>
-                          <Badge 
-                            variant="outline" 
-                            className={
-                              action.competition === "high" ? "border-red-500/30 text-red-500" :
-                              action.competition === "medium" ? "border-yellow-500/30 text-yellow-500" :
-                              "border-green-500/30 text-green-500"
-                            }
+                {actionTypes.length === 0 ? (
+                  <div className="text-center p-8 text-muted-foreground">
+                    <Video className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No action types available yet.</p>
+                    <p className="text-sm">Check back after the system has been deployed and seeded.</p>
+                  </div>
+                ) : (
+                  actionTypes.map((action, index) => {
+                    const getCompetitionLevel = (totalVideos: number) => {
+                      if (totalVideos >= 10) return { level: "high", color: "border-red-500/30 text-red-500" };
+                      if (totalVideos >= 5) return { level: "medium", color: "border-yellow-500/30 text-yellow-500" };
+                      return { level: "low", color: "border-green-500/30 text-green-500" };
+                    };
+
+                    const competition = getCompetitionLevel(action.totalVideos);
+                    const rewardEstimate = parseFloat(action.price) > 0 ? parseFloat(action.price).toFixed(2) : "10.00";
+
+                    return (
+                      <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h4 className="font-semibold capitalize">{action.name.replace('_', ' ')}</h4>
+                              <Badge 
+                                variant="outline" 
+                                className={competition.color}
+                              >
+                                {competition.level} competition
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                              <span className="flex items-center gap-1">
+                                <DollarSign className="h-3 w-3" />
+                                ~${rewardEstimate} USDC reward
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Video className="h-3 w-3" />
+                                {action.totalVideos} videos submitted
+                              </span>
+                            </div>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSelectedActionType(action.name)}
                           >
-                            {action.competition} competition
-                          </Badge>
-                        </div>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <DollarSign className="h-3 w-3" />
-                            ${action.reward} USDC reward
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Video className="h-3 w-3" />
-                            {action.totalVideos} videos submitted
-                          </span>
+                            Select
+                          </Button>
                         </div>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setSelectedActionType(action.name)}
-                      >
-                        Select
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                    );
+                  })
+                )}
               </div>
             </CardContent>
           </Card>

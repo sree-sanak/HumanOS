@@ -30,6 +30,7 @@ const Companies = () => {
   const [selectedActionType, setSelectedActionType] = useState("");
   
   const {
+    actionTypes,
     usdcBalance,
     requestNewActionType,
     purchaseVideoAccess,
@@ -39,33 +40,15 @@ const Companies = () => {
     error
   } = useHumanOS();
 
-  // Mock data - in real app, this would come from contracts
-  const myActionTypes = [
-    {
-      name: "dancing",
-      totalFunded: "2500.00",
-      videosAvailable: 47,
-      tokenPrice: "12.50",
-      totalPurchased: "1200.00",
-      status: "active"
-    },
-    {
-      name: "product_demo",
-      totalFunded: "5000.00", 
-      videosAvailable: 23,
-      tokenPrice: "21.74",
-      totalPurchased: "800.00",
-      status: "active"
-    },
-    {
-      name: "testimonial",
-      totalFunded: "1500.00",
-      videosAvailable: 12,
-      tokenPrice: "125.00",
-      totalPurchased: "500.00", 
-      status: "low_supply"
-    }
-  ];
+  // Transform contract action types for company view
+  const myActionTypes = actionTypes.map(action => ({
+    name: action.name,
+    totalFunded: "N/A", // Would need additional contract queries for funding info
+    videosAvailable: action.totalVideos,
+    tokenPrice: action.price,
+    totalPurchased: "N/A", // Would need additional contract queries
+    status: action.totalVideos > 5 ? "active" : action.totalVideos > 0 ? "low_supply" : "paused"
+  }));
 
   const availableVideos = [
     {
@@ -101,16 +84,22 @@ const Companies = () => {
     { label: "ROI", value: "+24%", icon: TrendingUp, color: "text-success" }
   ];
 
-  const handleCreateActionType = () => {
+  const handleCreateActionType = async () => {
     if (!newActionType || !initialFunding) return;
-    // Handle action type creation via contract
-    console.log("Creating action type:", newActionType, "with funding:", initialFunding);
+    await requestNewActionType(newActionType, initialFunding);
+    if (isConfirmed) {
+      setNewActionType("");
+      setInitialFunding("");
+    }
   };
 
-  const handlePurchaseAccess = (actionType: string) => {
+  const handlePurchaseAccess = async (actionType: string) => {
     if (!purchaseAmount) return;
-    // Handle video access purchase via contract
-    console.log("Purchasing access for:", actionType, "amount:", purchaseAmount);
+    const numVideos = 1; // For now, purchasing 1 video worth of access
+    await purchaseVideoAccess(actionType, numVideos, purchaseAmount);
+    if (isConfirmed) {
+      setPurchaseAmount("");
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -237,11 +226,11 @@ const Companies = () => {
 
               <Button 
                 onClick={handleCreateActionType}
-                disabled={!newActionType || !initialFunding || Number(initialFunding) < 100}
+                disabled={!newActionType || !initialFunding || Number(initialFunding) < 100 || isPending || isConfirming}
                 className="w-full"
                 variant="glow"
               >
-                Create Action Type
+                {isPending || isConfirming ? 'Creating...' : 'Create Action Type'}
               </Button>
             </CardContent>
           </Card>
@@ -261,34 +250,46 @@ const Companies = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {myActionTypes.map((action, index) => (
-                  <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h4 className="font-semibold capitalize">{action.name}</h4>
-                          {getStatusBadge(action.status)}
+                {myActionTypes.length === 0 ? (
+                  <div className="text-center p-8 text-muted-foreground">
+                    <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No action types created yet.</p>
+                    <p className="text-sm">Create your first action type to get started.</p>
+                  </div>
+                ) : (
+                  myActionTypes.map((action, index) => (
+                    <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h4 className="font-semibold capitalize">{action.name.replace('_', ' ')}</h4>
+                            {getStatusBadge(action.status)}
+                          </div>
+                          <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground">
+                            <span>Total Funded: ${action.totalFunded}</span>
+                            <span>Videos Available: {action.videosAvailable}</span>
+                            <span>Current Token Price: ${action.tokenPrice || 'N/A'}</span>
+                            <span>Total Purchased: ${action.totalPurchased}</span>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground">
-                          <span>Total Funded: ${action.totalFunded}</span>
-                          <span>Videos Available: {action.videosAvailable}</span>
-                          <span>Current Token Price: ${action.tokenPrice}</span>
-                          <span>Total Purchased: ${action.totalPurchased}</span>
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm">
+                            <Eye className="h-3 w-3 mr-1" />
+                            View
+                          </Button>
+                          <Button 
+                            variant="default" 
+                            size="sm"
+                            onClick={() => setSelectedActionType(action.name)}
+                          >
+                            <ShoppingCart className="h-3 w-3 mr-1" />
+                            Buy Access
+                          </Button>
                         </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm">
-                          <Eye className="h-3 w-3 mr-1" />
-                          View
-                        </Button>
-                        <Button variant="default" size="sm">
-                          <ShoppingCart className="h-3 w-3 mr-1" />
-                          Buy Access
-                        </Button>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </CardContent>
           </Card>
@@ -314,8 +315,12 @@ const Companies = () => {
               onChange={(e) => setPurchaseAmount(e.target.value)}
               className="max-w-xs"
             />
-            <Button variant="default" disabled={!purchaseAmount}>
-              Purchase Video Access
+            <Button 
+              variant="default" 
+              disabled={!purchaseAmount || isPending || isConfirming}
+              onClick={() => selectedActionType && handlePurchaseAccess(selectedActionType)}
+            >
+              {isPending || isConfirming ? 'Purchasing...' : 'Purchase Video Access'}
             </Button>
           </div>
           
