@@ -49,7 +49,7 @@ const Companies = () => {
     videosAvailable: action.totalVideos,
     tokenPrice: action.price,
     totalPurchased: "N/A", // Would need additional contract queries
-    status: action.totalVideos > 5 ? "active" : action.totalVideos > 0 ? "low_supply" : "paused"
+    status: action.totalVideos > 5 ? "active" : "low_supply"
   }));
 
   // Transform submissions to available videos format
@@ -58,13 +58,13 @@ const Companies = () => {
     .map(submission => {
       // Find the corresponding action type to get price info
       const actionType = actionTypes.find(at => at.name === submission.actionType);
-      
+
       return {
         actionType: submission.actionType,
         videoHash: submission.videoHash,
         creator: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-6)}`,
         price: actionType?.price || submission.stakeAmount, // Use action type price or stake amount
-        quality: submission.stakeAmount && parseFloat(submission.stakeAmount) > 20 ? "premium" : 
+        quality: submission.stakeAmount && parseFloat(submission.stakeAmount) > 20 ? "premium" :
                 submission.stakeAmount && parseFloat(submission.stakeAmount) > 10 ? "verified" : "standard",
         timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString() // Convert from Unix timestamp
       };

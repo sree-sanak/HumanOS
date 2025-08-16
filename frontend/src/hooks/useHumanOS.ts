@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt, useChainId } from 'wagmi';
 import { parseUnits, formatUnits } from 'viem';
 import { toast } from 'sonner';
-import { readContract } from '@wagmi/core';
+import { readContract, getPublicClient } from '@wagmi/core';
 import { config } from '@/config/wagmi';
 import { getNetworkName } from '@/config/networks';
 
@@ -399,46 +399,68 @@ export const useHumanOS = () => {
       const actionTypesSet = new Set<string>();
       const totalSubmissions = Number(nextSubmissionId) || 0;
 
-      // First try to get action types from submissions if any exist
-      if (totalSubmissions > 0) {
-        for (let i = 0; i < totalSubmissions; i++) {
-          try {
-            const submission = await readContract(config, {
-              address: humanOSAddress as `0x${string}`,
-              abi: HumanOSABI.abi,
-              functionName: 'submissions',
-              args: [i],
-            });
-
-            if (submission && submission[5]) {
-              actionTypesSet.add(submission[5]); // actionType is at index 5
-            }
-          } catch (err) {
-            continue;
-          }
-        }
-      }
-
-      // If we don't have submissions, try common action types based on our seeded data
-      const knownActionTypes = ['cap_bottle', 'uncap_pen', 'use_mouse'];
-      
-      for (const actionType of knownActionTypes) {
+      // Get action types from all submissions - this is our primary source of truth
+      for (let i = 0; i < totalSubmissions; i++) {
         try {
-          const tokenAddress = await readContract(config, {
+          const submission = await readContract(config, {
             address: humanOSAddress as `0x${string}`,
             abi: HumanOSABI.abi,
-            functionName: 'actionTokens',
-            args: [actionType],
+            functionName: 'submissions',
+            args: [i],
           });
 
-          if (tokenAddress && tokenAddress !== '0x0000000000000000000000000000000000000000') {
-            actionTypesSet.add(actionType);
+          if (submission && submission[5]) {
+            actionTypesSet.add(submission[5]); // actionType is at index 5
           }
         } catch (err) {
-          // Action type doesn't exist, continue
           continue;
         }
       }
+
+      // Additional discovery: Use a more systematic approach to find all action types
+      // Since we can't easily enumerate all mapping keys, we'll query for action types
+      // that might exist but don't have submissions yet
+      console.log('Discovering additional action types from contract...');
+      
+      // Test if specific action types exist by querying the contract directly
+      // This will help us understand what's actually in the contract
+      try {
+        console.log('Testing for specific action types...');
+        
+        // Test for 'dancing' since you said it was created successfully
+        const dancingResult = await readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'actionTokens',
+          args: ['dancing'],
+        });
+        console.log('Dancing token address:', dancingResult);
+        
+        // Test for 'use_mouse' from deployment
+        const useMouseResult = await readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'actionTokens',
+          args: ['use_mouse'],
+        });
+        console.log('Use_mouse token address:', useMouseResult);
+        
+        // Add any that exist
+        if (dancingResult && dancingResult !== '0x0000000000000000000000000000000000000000') {
+          actionTypesSet.add('dancing');
+          console.log('✅ Dancing exists in contract');
+        }
+        
+        if (useMouseResult && useMouseResult !== '0x0000000000000000000000000000000000000000') {
+          actionTypesSet.add('use_mouse');
+          console.log('✅ Use_mouse exists in contract');
+        }
+        
+      } catch (testError) {
+        console.log('Direct contract testing failed:', testError);
+      }
+      
+      console.log(`Total discovered action types: ${actionTypesSet.size}`, Array.from(actionTypesSet));
 
       console.log('Found action types:', Array.from(actionTypesSet));
 

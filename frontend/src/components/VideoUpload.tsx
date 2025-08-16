@@ -99,19 +99,20 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     setAnalysisError(null);
     
     try {
-      toast.info('🧠 Analyzing video with AI...', { duration: 10000 });
+      toast.info('🧠 Loading AI model and analyzing video...', { duration: 15000 });
       
-      // Add initialization timeout and better error handling
+      // Try to initialize with extended timeout and better error handling
       const initPromise = actionClassifier.initialize();
       const initTimeout = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('AI model initialization timeout')), 150000) // 2.5 min
+        setTimeout(() => reject(new Error('AI model loading timeout - this may take a while on first use')), 120000) // 2 minutes
       );
       
       await Promise.race([initPromise, initTimeout]);
+      toast.info('🎯 Model loaded! Analyzing video frames...', { duration: 5000 });
       
       const result = await actionClassifier.classifyVideo(file, {
-        numFrames: 3, // Reduce frames for faster processing
-        confidenceThreshold: 0.2 // Lower threshold for better detection
+        numFrames: 5, // Use 5 frames for better accuracy
+        confidenceThreshold: 0.25 // Balanced threshold
       });
       
       if (result.detectedAction) {
@@ -123,40 +124,44 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
         setHasActiveMarket(hasMarket);
         
         if (hasMarket) {
-          toast.success(`✨ Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)} (${Math.round(result.confidence * 100)}% confidence)`);
+          toast.success(`✨ AI Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)} (${Math.round(result.confidence * 100)}% confidence)`);
         } else {
-          toast.warning(`🤖 Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)}, but no active market exists`);
+          toast.warning(`🤖 AI Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)}, but no active market exists`);
         }
       } else {
-        toast.warning('🤔 Could not detect a supported action in this video');
-        setAnalysisError('No supported action detected. Please ensure your video clearly shows one of: capping bottle, uncapping pen, or using mouse.');
+        toast.warning('🤔 AI could not confidently detect a supported action');
+        setAnalysisError('No supported action detected with sufficient confidence. Please try manual selection.');
         setShowManualSelection(true);
       }
     } catch (error) {
       console.error('Video analysis failed:', error);
       
       let errorMessage = 'AI analysis failed. ';
+      let showFallback = true;
+      
       if (error instanceof Error) {
-        if (error.message.includes('timeout') || error.message.includes('initialization timeout')) {
-          errorMessage += 'Model loading timed out. Please check your internet connection and try again.';
+        if (error.message.includes('timeout')) {
+          errorMessage += 'Model loading timed out. This is normal on first use - please try again or use manual selection.';
+        } else if (error.message.includes('registerBackend') || error.message.includes('WebAssembly')) {
+          errorMessage += 'AI features not supported in this browser. Please use manual selection.';
         } else if (error.message.includes('fetch') || error.message.includes('network')) {
-          errorMessage += 'Network error. Please check your internet connection and try again.';
-        } else if (error.message.includes('wasm') || error.message.includes('WebAssembly')) {
-          errorMessage += 'Your browser may not support AI features. Please try manual selection.';
-        } else if (error.message.includes('registerBackend')) {
-          errorMessage += 'AI features not available in this browser. Please use manual selection.';
+          errorMessage += 'Network error loading AI model. Please check your connection or use manual selection.';
+        } else if (error.message.includes('memory')) {
+          errorMessage += 'Not enough memory for AI features. Please close other tabs or use manual selection.';
         } else {
-          errorMessage += 'Please try again or use manual selection.';
+          errorMessage += `${error.message}. Please use manual selection.`;
         }
       } else {
-        errorMessage += 'Please try again or use manual selection.';
+        errorMessage += 'Unknown error. Please use manual selection.';
       }
       
       setAnalysisError(errorMessage);
-      toast.error(errorMessage);
+      toast.error(errorMessage, { duration: 8000 });
       
       // Always show manual selection as fallback
-      setShowManualSelection(true);
+      if (showFallback) {
+        setShowManualSelection(true);
+      }
     } finally {
       setIsAnalyzing(false);
     }

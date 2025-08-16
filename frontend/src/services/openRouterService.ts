@@ -44,9 +44,10 @@ export interface ActionAnalysisResult {
 export class OpenRouterService {
   private readonly apiKey: string;
   private readonly baseUrl = 'https://openrouter.ai/api/v1';
-  private readonly primaryModel = 'meta-llama/llama-3.2-11b-vision-instruct:free';
+  // Using paid version for better rate limits: $0.049/M tokens
+  private readonly primaryModel = 'meta-llama/llama-3.2-11b-vision-instruct';
   private readonly fallbackModels = [
-    'meta-llama/llama-3.2-90b-vision-instruct:free',
+    'meta-llama/llama-3.2-11b-vision-instruct:free', // Free fallback
     'google/gemini-flash-1.5:free',
     'qwen/qwen-2-vl-7b-instruct:free'
   ];
@@ -59,8 +60,8 @@ export class OpenRouterService {
    * Analyze video frames to detect actions using vision models with fallbacks
    */
   async analyzeVideoFrames(frameDataUrls: string[]): Promise<ActionAnalysisResult> {
-    // Start with just 1 frame for testing
-    const maxFrames = 1;
+    // Use 1-2 frames for analysis
+    const maxFrames = Math.min(2, frameDataUrls.length);
     const limitedFrames = frameDataUrls.slice(0, maxFrames);
     
     console.log(`Sending ${limitedFrames.length} frames to OpenRouter`);
@@ -245,13 +246,13 @@ Return only JSON:
 
 // Helper function to convert canvas to data URL
 export function canvasToDataUrl(canvas: HTMLCanvasElement): string {
-  // Create a much smaller canvas to reduce data size for API limits
-  const maxSize = 112; // Very small for testing - reduce API payload
+  // Create a reasonably sized canvas for better recognition
+  const maxSize = 512; // Good balance between quality and size
   const smallCanvas = document.createElement('canvas');
   const ctx = smallCanvas.getContext('2d');
   
   if (!ctx) {
-    return canvas.toDataURL('image/jpeg', 0.3);
+    return canvas.toDataURL('image/jpeg', 0.7);
   }
   
   // Calculate new dimensions while maintaining aspect ratio
@@ -273,5 +274,5 @@ export function canvasToDataUrl(canvas: HTMLCanvasElement): string {
   // Draw the original canvas onto the smaller one
   ctx.drawImage(canvas, 0, 0, newWidth, newHeight);
   
-  return smallCanvas.toDataURL('image/jpeg', 0.3); // Much lower quality for smaller size
+  return smallCanvas.toDataURL('image/jpeg', 0.7); // Better quality for recognition
 }

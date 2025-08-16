@@ -1,6 +1,6 @@
 /**
- * Action classification service using OpenRouter API with o1-mini model
- * Detects actions in video frames using AI analysis
+ * Action classification service using OpenRouter API
+ * Detects actions in video frames using Llama 3.2 11B Vision model
  */
 
 import { VideoFrameExtractor, ExtractedFrame } from '@/utils/videoFrameExtractor';
@@ -26,13 +26,13 @@ export class ActionClassifier {
   private isInitialized = false;
 
   /**
-   * Initialize the OpenRouter AI service
+   * Initialize the OpenRouter API service
    */
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
 
     try {
-      console.log('Initializing action classifier with OpenRouter...');
+      console.log('Initializing action classifier with OpenRouter API...');
       
       // Get OpenRouter API key from environment or localStorage
       const apiKey = import.meta.env.VITE_OPENROUTER_API_KEY || 
@@ -40,7 +40,7 @@ export class ActionClassifier {
                      '';
 
       if (!apiKey) {
-        throw new Error('OpenRouter API key not found. Please set VITE_OPENROUTER_API_KEY environment variable or store it in localStorage as "openrouter_api_key"');
+        throw new Error('OpenRouter API key not found. Please set VITE_OPENROUTER_API_KEY environment variable');
       }
 
       this.openRouterService = new OpenRouterService(apiKey);
@@ -50,7 +50,7 @@ export class ActionClassifier {
       }
       
       this.isInitialized = true;
-      console.log('Action classifier initialized successfully with OpenRouter');
+      console.log('Action classifier initialized successfully with OpenRouter (paid Llama 3.2 11B Vision)');
     } catch (error) {
       console.error('Failed to initialize action classifier:', error);
       throw new Error(error instanceof Error ? error.message : 'Failed to initialize OpenRouter service');
@@ -58,7 +58,7 @@ export class ActionClassifier {
   }
 
   /**
-   * Classify action in a video file using OpenRouter AI
+   * Classify action in a video file using OpenRouter Llama Vision
    */
   async classifyVideo(
     videoFile: File,
@@ -84,15 +84,15 @@ export class ActionClassifier {
       const extractor = new VideoFrameExtractor(videoFile);
       const frames = await extractor.extractFrames(videoFile, { numFrames });
       
-      console.log(`Extracted ${frames.length} frames, sending to OpenRouter AI...`);
+      console.log(`Extracted ${frames.length} frames, sending to OpenRouter...`);
 
       // Convert frames to data URLs
       const frameDataUrls = frames.map(frame => canvasToDataUrl(frame.canvas));
 
-      // Analyze with OpenRouter AI
+      // Analyze with OpenRouter API
       const analysisResult = await this.openRouterService.analyzeVideoFrames(frameDataUrls);
 
-      console.log('AI Analysis complete:', analysisResult);
+      console.log('OpenRouter analysis complete:', analysisResult);
 
       // Convert to our expected format
       const allPredictions: ActionPrediction[] = analysisResult.detectedAction ? [
