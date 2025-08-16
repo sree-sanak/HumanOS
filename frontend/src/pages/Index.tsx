@@ -41,22 +41,7 @@ const Index = () => {
   ];
 
   return (
-    <div className="min-h-screen">
-      {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b">
-        <div className="container mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <img
-              src="/logo.png"
-              alt="HumanOS Logo"
-              className="h-6 w-6 object-contain"
-            />
-            <span className="text-xl font-bold">HumanOS</span>
-          </div>
-          <AuthButton />
-        </div>
-      </nav>
-
+    <>
       {/* Hero Section */}
       <section className="relative overflow-hidden py-24 px-6 mt-16">
         <div className="container mx-auto text-center space-y-8">
@@ -76,8 +61,8 @@ const Index = () => {
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
             <Button variant="glow" size="lg" asChild>
-              <Link to="/companies">
-                Launch App <ArrowRight className="ml-2 h-5 w-5" />
+              <Link to="/creators">
+                Get Started <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
             <Button variant="glass" size="lg" asChild>
@@ -192,7 +177,7 @@ const Index = () => {
           </div>
         </div>
       </section>
-    </div>
+    </>
   );
 };
 

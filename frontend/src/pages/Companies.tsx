@@ -22,7 +22,6 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { useAccount } from "wagmi";
 import { useHumanOS } from "@/hooks/useHumanOS";
-
 const Companies = () => {
   const { authenticated } = usePrivy();
   const { address } = useAccount();
@@ -161,7 +160,7 @@ const Companies = () => {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8 space-y-8">
+    <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
         <div className="flex justify-between items-center">

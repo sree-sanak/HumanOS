@@ -92,6 +92,9 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         // Create Uniswap pair
         address pair = uniswapFactory.createPair(address(newToken), USDC);
         liquidityPools[actionType] = pair;
+        
+        // Set liquidity pool address in ActionToken for transfer restrictions
+        newToken.setLiquidityPool(pair);
 
         // Mint initial 100 tokens to this contract
         newToken.mint(address(this), 100e18);
@@ -130,10 +133,14 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
             challenger: address(0),
             challengerStake: 0,
             resolved: false,
-            tokenMinted: false
+            tokenMinted: true // Mark as minted since we mint immediately
         });
 
+        // Mint token immediately but with transfer restrictions
+        ActionToken(actionTokens[actionType]).mintLocked(msg.sender, 1e18, submissionId);
+
         emit VideoSubmitted(submissionId, msg.sender, actionType);
+        emit TokenMinted(submissionId, msg.sender);
     }
 
     // Challenge a video submission
@@ -152,22 +159,19 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         emit VideoChallenged(submissionId, msg.sender);
     }
 
-    // Claim token after 24hrs with no challenges
-    function claimToken(uint256 submissionId) external nonReentrant {
+    // Unlock tokens after 24hrs with no challenges (tokens already minted)
+    function unlockTokens(uint256 submissionId) external nonReentrant {
         Submission storage submission = submissions[submissionId];
         require(submission.submitter == msg.sender, "Not your submission");
         require(!submission.challenged, "Submission was challenged");
         require(block.timestamp >= submission.challengeDeadline, "Challenge period not ended");
-        require(!submission.tokenMinted, "Token already minted");
+        require(submission.tokenMinted, "Token not minted");
 
-        // Mint 1 token to submitter
-        ActionToken(actionTokens[submission.actionType]).mint(msg.sender, 1e18);
-        submission.tokenMinted = true;
+        // Unlock the tokens so they can be transferred freely
+        ActionToken(actionTokens[submission.actionType]).unlockTokens(msg.sender, submissionId);
 
         // Return stake
         IERC20(USDC).safeTransfer(msg.sender, submission.stakeAmount);
-
-        emit TokenMinted(submissionId, msg.sender);
     }
 
     // Resolve challenge (manual for MVP)
@@ -179,14 +183,14 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         submission.resolved = true;
 
         if (submitterWasRight) {
-            // Submitter wins: gets stake back + 10 USDC from challenger + token
-            ActionToken(actionTokens[submission.actionType]).mint(submission.submitter, 1e18);
+            // Submitter wins: gets stake back + 10 USDC from challenger + tokens unlocked
+            ActionToken(actionTokens[submission.actionType]).unlockTokens(submission.submitter, submissionId);
             IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount + 10e18);
-            submission.tokenMinted = true;
-            emit TokenMinted(submissionId, submission.submitter);
         } else {
-            // Challenger wins: gets stake back + 5 USDC from submitter
+            // Challenger wins: burn submitter's locked tokens + challenger gets stake back + 5 USDC from submitter
+            ActionToken(actionTokens[submission.actionType]).burnLockedTokens(submission.submitter, submissionId);
             IERC20(USDC).safeTransfer(submission.challenger, submission.challengerStake + 5e18);
+            submission.tokenMinted = false; // Mark as not minted since tokens were burned
         }
 
         // Protocol keeps remaining 5e18 USDC as fee

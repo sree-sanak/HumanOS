@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from "react-router-dom";
-import { AppNavigation } from "@/components/ui/app-navigation";
+import { Navigation } from "@/components/Navigation";
 import Creators from "./Creators";
 import Companies from "./Companies";
 import Admin from "./Admin";
@@ -9,7 +9,7 @@ import NotFound from "./NotFound";
 const AppPage = () => {
   return (
     <div className="min-h-screen">
-      <AppNavigation />
+      <Navigation />
       <main className="pb-8">
         <Routes>
           {/* Default redirect to creators */}

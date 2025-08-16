@@ -36,7 +36,6 @@ import {
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useHumanOS, type Submission } from "@/hooks/useHumanOS";
-
 const Challenges = () => {
   const { authenticated } = usePrivy();
   const {
@@ -125,7 +124,7 @@ const Challenges = () => {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8 space-y-8">
+    <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
         <h1 className="text-3xl font-bold gradient-text">Challenge Submissions</h1>

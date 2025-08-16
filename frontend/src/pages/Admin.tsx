@@ -25,7 +25,6 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { useHumanOS } from "@/hooks/useHumanOS";
 import { formatUnits } from "viem";
-
 const Admin = () => {
   const { authenticated } = usePrivy();
   const [selectedChallenge, setSelectedChallenge] = useState<number | null>(null);
@@ -137,7 +136,7 @@ const Admin = () => {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8 space-y-8">
+    <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
         <h1 className="text-3xl font-bold gradient-text">Protocol Admin</h1>
