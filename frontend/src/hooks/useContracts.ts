@@ -1,7 +1,4 @@
-// Simple hook to get contract addresses and ABIs for your frontend
-// Just import this file and use getContracts(networkName) to get everything you need
-
-// Import contract deployments and ABIs 
+import { useChainId } from 'wagmi';
 import deployments from '../contracts/deployments.json';
 import HumanOSABI from '../contracts/HumanOS.json';
 import ActionTokenABI from '../contracts/ActionToken.json';
@@ -36,6 +33,13 @@ export function getContracts(networkName: string = 'localhost') {
     deployer: deployment.deployer,
     timestamp: deployment.timestamp
   };
+}
+
+// Hook to get contracts for current network
+export function useContracts() {
+  const chainId = useChainId();
+  const networkName = getNetworkName(chainId);
+  return getContracts(networkName);
 }
 
 // Helper to get network name from chain ID

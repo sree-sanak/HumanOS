@@ -16,6 +16,9 @@ import {
   Video
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useContracts } from "@/hooks/useContracts";
+import { useAccount, useReadContract, useWriteContract } from 'wagmi';
+import { formatUnits } from 'viem';
 
 // Mock data
 const challengedSubmissions = [
@@ -50,30 +53,117 @@ const protocolStats = {
 const Admin = () => {
   const [isPaused, setIsPaused] = useState(false);
   const { toast } = useToast();
+  
+  const { addresses, abis } = useContracts();
+  const { address, isConnected } = useAccount();
+  const { writeContract } = useWriteContract();
 
-  const handleResolveChallenge = (submissionId: string, winner: 'submitter' | 'challenger') => {
-    toast({
-      title: "Challenge resolved",
-      description: `${winner === 'submitter' ? 'Submitter' : 'Challenger'} approved for ${submissionId}`,
-    });
+  // Read protocol fees (USDC balance of HumanOS contract)
+  const { data: protocolFees } = useReadContract({
+    address: addresses.MockUSDC,
+    abi: abis.MockUSDC,
+    functionName: 'balanceOf',
+    args: [addresses.HumanOS],
+  });
+
+  const handleResolveChallenge = async (submissionId: string, winner: 'submitter' | 'challenger') => {
+    if (!isConnected) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      await writeContract({
+        address: addresses.HumanOS,
+        abi: abis.HumanOS,
+        functionName: 'resolveChallenge',
+        args: [parseInt(submissionId.replace('SUB-', '')), winner === 'submitter'],
+      });
+
+      toast({
+        title: "Challenge resolution initiated",
+        description: `${winner === 'submitter' ? 'Submitter' : 'Challenger'} approved for ${submissionId}`,
+      });
+    } catch (error) {
+      console.error('Error resolving challenge:', error);
+      toast({
+        title: "Transaction failed",
+        description: "Failed to resolve challenge. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
-  const handlePauseProtocol = () => {
-    setIsPaused(!isPaused);
-    toast({
-      title: isPaused ? "Protocol resumed" : "Protocol paused",
-      description: isPaused 
-        ? "All functions are now active" 
-        : "New submissions and challenges are paused",
-      variant: isPaused ? "default" : "destructive",
-    });
+  const handlePauseProtocol = async () => {
+    if (!isConnected) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      await writeContract({
+        address: addresses.HumanOS,
+        abi: abis.HumanOS,
+        functionName: isPaused ? 'unpause' : 'pause',
+        args: [],
+      });
+
+      setIsPaused(!isPaused);
+      toast({
+        title: isPaused ? "Protocol resume initiated" : "Protocol pause initiated",
+        description: isPaused 
+          ? "All functions will be active" 
+          : "New submissions and challenges will be paused",
+        variant: isPaused ? "default" : "destructive",
+      });
+    } catch (error) {
+      console.error('Error pausing/unpausing protocol:', error);
+      toast({
+        title: "Transaction failed",
+        description: "Failed to pause/unpause protocol. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
-  const handleWithdrawFees = () => {
-    toast({
-      title: "Fees withdrawn",
-      description: `${protocolStats.totalFees} transferred to treasury`,
-    });
+  const handleWithdrawFees = async () => {
+    if (!isConnected) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      await writeContract({
+        address: addresses.HumanOS,
+        abi: abis.HumanOS,
+        functionName: 'withdrawProtocolFees',
+        args: [],
+      });
+
+      toast({
+        title: "Fee withdrawal initiated",
+        description: `Protocol fees will be transferred to treasury`,
+      });
+    } catch (error) {
+      console.error('Error withdrawing fees:', error);
+      toast({
+        title: "Transaction failed",
+        description: "Failed to withdraw fees. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -84,6 +174,16 @@ const Admin = () => {
         <p className="text-muted-foreground text-lg">
           Manage challenges, monitor statistics, and control protocol functions
         </p>
+        {isConnected && (
+          <Badge variant="outline" className="px-3 py-1">
+            Connected: {address?.slice(0, 6)}...{address?.slice(-4)}
+          </Badge>
+        )}
+        {!isConnected && (
+          <Badge variant="destructive" className="px-3 py-1">
+            Please connect your wallet to use admin functions
+          </Badge>
+        )}
       </div>
 
       {/* Protocol Status */}
@@ -107,11 +207,17 @@ const Admin = () => {
                 variant={isPaused ? "success" : "destructive"}
                 size="sm"
                 onClick={handlePauseProtocol}
+                disabled={!isConnected}
               >
                 {isPaused ? <Play className="h-4 w-4 mr-2" /> : <Pause className="h-4 w-4 mr-2" />}
                 {isPaused ? 'Resume' : 'Pause'} Protocol
               </Button>
-              <Button variant="warning" size="sm" onClick={handleWithdrawFees}>
+              <Button 
+                variant="warning" 
+                size="sm" 
+                onClick={handleWithdrawFees}
+                disabled={!isConnected}
+              >
                 <Download className="h-4 w-4 mr-2" />
                 Withdraw Fees
               </Button>
@@ -176,6 +282,7 @@ const Admin = () => {
                       size="sm" 
                       className="flex-1"
                       onClick={() => handleResolveChallenge(challenge.id, 'submitter')}
+                      disabled={!isConnected}
                     >
                       Approve Submitter
                     </Button>
@@ -184,6 +291,7 @@ const Admin = () => {
                       size="sm" 
                       className="flex-1"
                       onClick={() => handleResolveChallenge(challenge.id, 'challenger')}
+                      disabled={!isConnected}
                     >
                       Approve Challenger
                     </Button>
@@ -220,7 +328,9 @@ const Admin = () => {
                 <Separator />
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Fees Collected</span>
-                  <span className="font-bold text-success">{protocolStats.totalFees}</span>
+                  <span className="font-bold text-success">
+                    {protocolFees ? formatUnits(protocolFees as bigint, 18) : '0'} USDC
+                  </span>
                 </div>
                 <Separator />
                 <div className="flex justify-between items-center">

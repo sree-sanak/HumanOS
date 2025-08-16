@@ -7,6 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Building2, Plus, ShoppingCart, TrendingUp, Video, DollarSign } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useContracts } from "@/hooks/useContracts";
+import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { parseUnits, formatUnits } from 'viem';
 
 // Mock data
 const myActionTypes = [
@@ -27,8 +30,39 @@ const Companies = () => {
   const [selectedActionType, setSelectedActionType] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
   const { toast } = useToast();
+  
+  const { addresses, abis } = useContracts();
+  const { address, isConnected } = useAccount();
+  const { writeContract } = useWriteContract();
 
-  const handleCreateActionType = () => {
+  // Read USDC allowance
+  const { data: usdcAllowance } = useReadContract({
+    address: addresses.MockUSDC,
+    abi: abis.MockUSDC,
+    functionName: 'allowance',
+    args: [address || '0x0', addresses.HumanOS],
+    query: { enabled: !!address }
+  });
+
+  // Read USDC balance
+  const { data: usdcBalance } = useReadContract({
+    address: addresses.MockUSDC,
+    abi: abis.MockUSDC,
+    functionName: 'balanceOf',
+    args: [address || '0x0'],
+    query: { enabled: !!address }
+  });
+
+  const handleCreateActionType = async () => {
+    if (!isConnected) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!newActionName || !fundingAmount) {
       toast({
         title: "Missing information",
@@ -48,16 +82,60 @@ const Companies = () => {
       return;
     }
 
-    toast({
-      title: "Action type created!",
-      description: `"${newActionName}" funded with ${fundingAmount} USDC`,
-    });
+    try {
+      const amountWei = parseUnits(fundingAmount, 18);
+      
+      // Check if we need to approve USDC first
+      if (!usdcAllowance || usdcAllowance < amountWei) {
+        await writeContract({
+          address: addresses.MockUSDC,
+          abi: abis.MockUSDC,
+          functionName: 'approve',
+          args: [addresses.HumanOS, amountWei],
+        });
+        
+        toast({
+          title: "Approval required",
+          description: "Please approve USDC spending first, then try again",
+        });
+        return;
+      }
 
-    setNewActionName("");
-    setFundingAmount("");
+      // Create the action type
+      await writeContract({
+        address: addresses.HumanOS,
+        abi: abis.HumanOS,
+        functionName: 'requestNewActionType',
+        args: [newActionName, amountWei],
+      });
+
+      toast({
+        title: "Action type creation initiated!",
+        description: `"${newActionName}" with ${fundingAmount} USDC funding`,
+      });
+
+      setNewActionName("");
+      setFundingAmount("");
+    } catch (error) {
+      console.error('Error creating action type:', error);
+      toast({
+        title: "Transaction failed",
+        description: "Failed to create action type. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
-  const handlePurchaseAccess = () => {
+  const handlePurchaseAccess = async () => {
+    if (!isConnected) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!selectedActionType || !purchaseAmount) {
       toast({
         title: "Missing information", 
@@ -67,13 +145,48 @@ const Companies = () => {
       return;
     }
 
-    toast({
-      title: "Purchase successful!",
-      description: `Purchased video access for ${purchaseAmount} USDC`,
-    });
+    try {
+      const amountWei = parseUnits(purchaseAmount, 18);
+      
+      // Check if we need to approve USDC first
+      if (!usdcAllowance || usdcAllowance < amountWei) {
+        await writeContract({
+          address: addresses.MockUSDC,
+          abi: abis.MockUSDC,
+          functionName: 'approve',
+          args: [addresses.HumanOS, amountWei],
+        });
+        
+        toast({
+          title: "Approval required",
+          description: "Please approve USDC spending first, then try again",
+        });
+        return;
+      }
 
-    setSelectedActionType("");
-    setPurchaseAmount("");
+      // Purchase video access
+      await writeContract({
+        address: addresses.HumanOS,
+        abi: abis.HumanOS,
+        functionName: 'purchaseVideoAccess',
+        args: [selectedActionType, 1, amountWei], // numVideos=1 for simplicity
+      });
+
+      toast({
+        title: "Purchase initiated!",
+        description: `Video access purchase for ${purchaseAmount} USDC`,
+      });
+
+      setSelectedActionType("");
+      setPurchaseAmount("");
+    } catch (error) {
+      console.error('Error purchasing access:', error);
+      toast({
+        title: "Transaction failed",
+        description: "Failed to purchase video access. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -84,6 +197,23 @@ const Companies = () => {
         <p className="text-muted-foreground text-lg">
           Create action requests and purchase video access tokens
         </p>
+        {isConnected && (
+          <div className="flex justify-center gap-4">
+            <Badge variant="outline" className="px-3 py-1">
+              Connected: {address?.slice(0, 6)}...{address?.slice(-4)}
+            </Badge>
+            {usdcBalance && (
+              <Badge variant="secondary" className="px-3 py-1">
+                USDC Balance: {formatUnits(usdcBalance as bigint, 18)}
+              </Badge>
+            )}
+          </div>
+        )}
+        {!isConnected && (
+          <Badge variant="destructive" className="px-3 py-1">
+            Please connect your wallet to use this dashboard
+          </Badge>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-2 gap-8">
@@ -139,8 +269,13 @@ const Companies = () => {
               </ul>
             </div>
 
-            <Button onClick={handleCreateActionType} className="w-full" variant="glow">
-              Create Action Type
+            <Button 
+              onClick={handleCreateActionType} 
+              className="w-full" 
+              variant="glow"
+              disabled={!isConnected}
+            >
+              {isConnected ? 'Create Action Type' : 'Connect Wallet to Create'}
             </Button>
           </CardContent>
         </Card>
@@ -210,9 +345,9 @@ const Companies = () => {
               onClick={handlePurchaseAccess}
               className="w-full"
               variant="success"
-              disabled={!selectedActionType || !purchaseAmount}
+              disabled={!isConnected || !selectedActionType || !purchaseAmount}
             >
-              Purchase Video Access
+              {isConnected ? 'Purchase Video Access' : 'Connect Wallet to Purchase'}
             </Button>
           </CardContent>
         </Card>
