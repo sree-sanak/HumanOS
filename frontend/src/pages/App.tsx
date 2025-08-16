@@ -10,14 +10,16 @@ const AppPage = () => {
   return (
     <div className="min-h-screen">
       <AppNavigation />
-      <Routes>
-        {/* Default redirect to creators */}
-        <Route path="/" element={<Navigate to="/app/creators" replace />} />
-        <Route path="/creators" element={<Creators />} />
-        <Route path="/companies" element={<Companies />} />
-        <Route path="/admin" element={<Admin />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <main className="pb-8">
+        <Routes>
+          {/* Default redirect to creators */}
+          <Route path="/" element={<Navigate to="/app/creators" replace />} />
+          <Route path="/creators" element={<Creators />} />
+          <Route path="/companies" element={<Companies />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
     </div>
   );
 };

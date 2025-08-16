@@ -1,310 +1,350 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, DollarSign, Play, Eye, AlertTriangle, Loader2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { WalrusVideoClient } from "@/lib/walrus-client";
-import { useAccount } from "wagmi";
-import { VideoPlayer } from "@/components/VideoPlayer";
-import { useWalrusVideos } from "@/hooks/useWalrusVideos";
-import { useActionTypes } from "@/hooks/useActionTypes";
-
-// All data is now fetched dynamically from the blockchain
+import { Separator } from "@/components/ui/separator";
+import { 
+  Upload, 
+  Camera, 
+  TrendingUp, 
+  Wallet, 
+  Clock, 
+  AlertTriangle,
+  CheckCircle,
+  Video,
+  DollarSign,
+  Users,
+  Play
+} from "lucide-react";
+import { usePrivy } from "@privy-io/react-auth";
 
 const Creators = () => {
-  const [selectedActionType, setSelectedActionType] = useState<string>("");
+  const { authenticated } = usePrivy();
+  const [selectedActionType, setSelectedActionType] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const { toast } = useToast();
-  const { address } = useAccount();
-  const { videos: walrusVideos, refreshVideos } = useWalrusVideos();
-  const { actionTypes, isLoading: actionTypesLoading, error: actionTypesError } = useActionTypes();
-  const walrusClient = new WalrusVideoClient(address);
 
-  const handleFileUpload = (file: File) => {
-    if (file.type.startsWith('video/')) {
+  // Mock data - in real app, this would come from contracts
+  const actionTypes = [
+    { name: "dancing", reward: "12.5", totalVideos: 47, competition: "medium" },
+    { name: "handwaving", reward: "8.2", totalVideos: 23, competition: "low" },
+    { name: "jumping", reward: "15.0", totalVideos: 89, competition: "high" },
+    { name: "clapping", reward: "6.8", totalVideos: 34, competition: "low" },
+  ];
+
+  const userSubmissions = [
+    {
+      id: 1,
+      actionType: "dancing",
+      status: "pending",
+      submitTime: "2024-01-15 14:30",
+      challengeDeadline: "2024-01-16 14:30",
+      staked: "10.0",
+      reward: "12.5"
+    },
+    {
+      id: 2,
+      actionType: "handwaving", 
+      status: "approved",
+      submitTime: "2024-01-14 09:15",
+      challengeDeadline: "2024-01-15 09:15",
+      staked: "10.0",
+      reward: "8.2"
+    },
+    {
+      id: 3,
+      actionType: "jumping",
+      status: "challenged",
+      submitTime: "2024-01-13 16:45",
+      challengeDeadline: "2024-01-14 16:45",
+      staked: "10.0",
+      reward: "15.0"
+    }
+  ];
+
+  const stats = [
+    { label: "Total Earned", value: "$128.50", icon: DollarSign, color: "text-success" },
+    { label: "Videos Submitted", value: "23", icon: Video, color: "text-primary" },
+    { label: "Success Rate", value: "87%", icon: TrendingUp, color: "text-accent" },
+    { label: "Pending Review", value: "3", icon: Clock, color: "text-warning" }
+  ];
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Pending</Badge>;
+      case "approved":
+        return <Badge variant="outline" className="text-green-500 border-green-500/30">Approved</Badge>;
+      case "challenged":
+        return <Badge variant="outline" className="text-red-500 border-red-500/30">Challenged</Badge>;
+      default:
+        return <Badge variant="outline">Unknown</Badge>;
+    }
+  };
+
+  const handleVideoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
       setVideoFile(file);
-      toast({
-        title: "Video uploaded successfully",
-        description: `${file.name} is ready for submission`,
-      });
-    } else {
-      toast({
-        title: "Invalid file type",
-        description: "Please upload a video file",
-        variant: "destructive",
-      });
     }
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  const handleSubmitVideo = () => {
+    if (!selectedActionType || !videoFile) return;
+    // Handle video submission to contract
+    console.log("Submitting video for action type:", selectedActionType);
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length > 0) {
-      handleFileUpload(files[0]);
-    }
-  };
-
-  const handleSubmitVideo = async () => {
-    if (!selectedActionType || !videoFile) {
-      toast({
-        title: "Missing information",
-        description: "Please select an action type and upload a video",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!address) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to submit videos",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsUploading(true);
-    
-    try {
-      const result = await walrusClient.upload(videoFile, {
-        epochs: 5,
-        walletAddress: address,
-        description: `${selectedActionType} action video`
-      });
-
-      const blobId = result.newlyCreated?.blobObject.blobId || result.alreadyCertified?.blobId;
-      
-      toast({
-        title: "Video uploaded to Walrus!",
-        description: `Blob ID: ${blobId}. Your video is now pending review. Stake of 10 USDC has been locked.`,
-      });
-      
-      setVideoFile(null);
-      setSelectedActionType("");
-      refreshVideos();
-    } catch (error) {
-      console.error("Upload failed:", error);
-      toast({
-        title: "Upload failed",
-        description: error instanceof Error ? error.message : "An unknown error occurred",
-        variant: "destructive",
-      });
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
+  if (!authenticated) {
+    return (
+      <div className="container mx-auto px-6 py-12">
+        <div className="max-w-md mx-auto text-center space-y-6">
+          <div className="p-8 glass rounded-lg">
+            <Wallet className="h-12 w-12 mx-auto mb-4 text-primary" />
+            <h2 className="text-2xl font-bold mb-2">Connect Your Wallet</h2>
+            <p className="text-muted-foreground mb-4">
+              Please connect your wallet to start earning USDC by creating videos
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto px-6 py-8 space-y-8">
       {/* Header */}
-      <div className="text-center space-y-4">
-        <h1 className="text-4xl font-bold gradient-text">Creator Dashboard</h1>
-        <p className="text-muted-foreground text-lg">
-          Submit human action videos and earn USDC rewards
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
+        <p className="text-muted-foreground">
+          Submit videos for requested actions and earn USDC rewards
         </p>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-8">
-        {/* Submit Video Section */}
-        <Card className="glass card-glow hover-lift">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Upload className="h-5 w-5" />
-              Submit Video
-            </CardTitle>
-            <CardDescription>
-              Upload a video performing the selected action. Stake: 10 USDC
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Action Type Selector */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Action Type</label>
-              <Select value={selectedActionType} onValueChange={setSelectedActionType}>
-                <SelectTrigger className="glass">
-                  <SelectValue 
-                    placeholder={
-                      actionTypesLoading 
-                        ? "Loading action types..." 
-                        : actionTypes.length === 0 
-                          ? "No action types available" 
-                          : "Select an action type"
-                    } 
-                  />
-                </SelectTrigger>
-                <SelectContent className="glass border-border">
-                  {actionTypesLoading ? (
-                    <SelectItem value="loading" disabled>
-                      <div className="flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Loading...</span>
-                      </div>
-                    </SelectItem>
-                  ) : actionTypesError ? (
-                    <SelectItem value="error" disabled>
-                      <div className="flex items-center gap-2 text-destructive">
-                        <AlertTriangle className="h-4 w-4" />
-                        <span>Error loading action types</span>
-                      </div>
-                    </SelectItem>
-                  ) : actionTypes.length === 0 ? (
-                    <SelectItem value="empty" disabled>
-                      <span className="text-muted-foreground">No action types created yet</span>
-                    </SelectItem>
-                  ) : (
-                    actionTypes.map((action) => (
+      {/* Stats Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {stats.map((stat, index) => (
+          <Card key={index} className="glass hover-lift">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">{stat.label}</p>
+                  <p className={`text-2xl font-bold ${stat.color}`}>{stat.value}</p>
+                </div>
+                <stat.icon className={`h-8 w-8 ${stat.color}`} />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Submit New Video */}
+        <div className="lg:col-span-1">
+          <Card className="glass card-glow">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Camera className="h-5 w-5" />
+                Submit Video
+              </CardTitle>
+              <CardDescription>
+                Submit a video for verification and earn tokens
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="action-type">Action Type</Label>
+                <Select value={selectedActionType} onValueChange={setSelectedActionType}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select action type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {actionTypes.map((action) => (
                       <SelectItem key={action.name} value={action.name}>
-                        <div className="flex justify-between items-center w-full">
-                          <span>{action.name}</span>
-                          <span className="text-success font-medium">{action.tokenPrice}</span>
+                        <div className="flex items-center justify-between w-full">
+                          <span className="capitalize">{action.name}</span>
+                          <Badge variant="outline" className="ml-2">
+                            ${action.reward} USDC
+                          </Badge>
                         </div>
                       </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Video Upload */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Upload Video</label>
-              <div
-                className={`border-2 border-dashed rounded-lg p-8 text-center transition-all duration-300 cursor-pointer ${
-                  isDragging 
-                    ? "border-primary bg-primary/5" 
-                    : "border-border hover:border-primary/50"
-                } ${videoFile ? "bg-success/5 border-success" : ""}`}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => document.getElementById("video-upload")?.click()}
-              >
-                <input
-                  id="video-upload"
-                  type="file"
-                  accept="video/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFileUpload(file);
-                  }}
-                />
-                {videoFile ? (
-                  <div className="space-y-2">
-                    <Play className="mx-auto h-12 w-12 text-success" />
-                    <p className="text-sm font-medium text-success">{videoFile.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {(videoFile.size / (1024 * 1024)).toFixed(2)} MB
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <Upload className="mx-auto h-12 w-12 text-muted-foreground" />
-                    <p className="text-sm font-medium">Drop video here or click to upload</p>
-                    <p className="text-xs text-muted-foreground">MP4, WebM up to 50MB</p>
-                  </div>
-                )}
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            </div>
 
-            {/* Stake Info */}
-            <div className="glass p-4 rounded-lg">
-              <div className="flex items-center gap-2 text-warning">
-                <DollarSign className="h-4 w-4" />
-                <span className="text-sm font-medium">Stake Required: 10 USDC</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Your stake will be returned if video is approved, or lost if successfully challenged
-              </p>
-            </div>
-
-            <Button 
-              onClick={handleSubmitVideo}
-              className="w-full"
-              variant="glow"
-              disabled={!selectedActionType || !videoFile || isUploading || actionTypesLoading || actionTypes.length === 0}
-            >
-              {isUploading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Uploading to Walrus...
-                </>
-              ) : (
-                "Submit Video & Stake 10 USDC"
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* My Submissions */}
-        <Card className="glass card-glow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Eye className="h-5 w-5" />
-              My Submissions
-            </CardTitle>
-            <CardDescription>
-              Track your video submissions and claim rewards
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {/* Walrus Videos */}
-              {walrusVideos.map((video) => (
-                <div 
-                  key={video.blobId}
-                  className="glass p-4 rounded-lg hover-lift space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="text-2xl">🎥</div>
-                      <div>
-                        <p className="font-medium">{video.fileName || 'Untitled Video'}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {video.description || `Blob ID: ${video.blobId.substring(0, 8)}...`}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Size: {(video.size / (1024 * 1024)).toFixed(2)} MB • 
-                          Uploaded: {new Date(video.timestamp).toLocaleDateString()}
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant="secondary">On Walrus</Badge>
-                  </div>
-
-                  <VideoPlayer 
-                    blobId={video.blobId} 
-                    title={video.fileName || 'Video'}
-                    className="max-w-md"
+              <div className="space-y-2">
+                <Label htmlFor="video-upload">Video File</Label>
+                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
+                  <input
+                    id="video-upload"
+                    type="file"
+                    accept="video/*"
+                    onChange={handleVideoUpload}
+                    className="hidden"
                   />
+                  <label 
+                    htmlFor="video-upload" 
+                    className="cursor-pointer flex flex-col items-center space-y-2"
+                  >
+                    <Upload className="h-8 w-8 text-muted-foreground" />
+                    <div className="text-sm">
+                      {videoFile ? (
+                        <span className="text-primary">{videoFile.name}</span>
+                      ) : (
+                        <>
+                          <span className="text-muted-foreground">Click to upload video</span>
+                          <br />
+                          <span className="text-xs text-muted-foreground">MP4, MOV, AVI up to 100MB</span>
+                        </>
+                      )}
+                    </div>
+                  </label>
                 </div>
-              ))}
+              </div>
 
-              {walrusVideos.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Play className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>No submissions yet. Upload your first video!</p>
+              <div className="p-4 bg-muted/20 rounded-lg border border-warning/20">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-warning mt-0.5" />
+                  <div className="text-xs text-muted-foreground">
+                    <p className="font-medium text-warning mb-1">Stake Required: 10 USDC</p>
+                    <p>Your stake will be returned after the 24-hour challenge period if no valid challenges are made.</p>
+                  </div>
                 </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+              </div>
+
+              <Button 
+                onClick={handleSubmitVideo}
+                disabled={!selectedActionType || !videoFile}
+                className="w-full"
+                variant="glow"
+              >
+                Submit Video (Stake 10 USDC)
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Available Actions & Opportunities */}
+        <div className="lg:col-span-2">
+          <Card className="glass card-glow">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5" />
+                Available Opportunities
+              </CardTitle>
+              <CardDescription>
+                Choose from action types with the best rewards
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {actionTypes.map((action, index) => (
+                  <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3 mb-2">
+                          <h4 className="font-semibold capitalize">{action.name}</h4>
+                          <Badge 
+                            variant="outline" 
+                            className={
+                              action.competition === "high" ? "border-red-500/30 text-red-500" :
+                              action.competition === "medium" ? "border-yellow-500/30 text-yellow-500" :
+                              "border-green-500/30 text-green-500"
+                            }
+                          >
+                            {action.competition} competition
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <DollarSign className="h-3 w-3" />
+                            ${action.reward} USDC reward
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Video className="h-3 w-3" />
+                            {action.totalVideos} videos submitted
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedActionType(action.name)}
+                      >
+                        Select
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
+
+      {/* My Submissions */}
+      <Card className="glass card-glow">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Play className="h-5 w-5" />
+            My Submissions
+          </CardTitle>
+          <CardDescription>
+            Track your video submissions and their status
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Action Type</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Submit Time</TableHead>
+                <TableHead>Challenge Deadline</TableHead>
+                <TableHead>Staked</TableHead>
+                <TableHead>Potential Reward</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {userSubmissions.map((submission) => (
+                <TableRow key={submission.id}>
+                  <TableCell className="font-medium capitalize">
+                    {submission.actionType}
+                  </TableCell>
+                  <TableCell>{getStatusBadge(submission.status)}</TableCell>
+                  <TableCell>{submission.submitTime}</TableCell>
+                  <TableCell>{submission.challengeDeadline}</TableCell>
+                  <TableCell>${submission.staked} USDC</TableCell>
+                  <TableCell className="text-success">${submission.reward} USDC</TableCell>
+                  <TableCell>
+                    {submission.status === "pending" && (
+                      <Button variant="outline" size="sm">
+                        Claim Token
+                      </Button>
+                    )}
+                    {submission.status === "approved" && (
+                      <Badge variant="outline" className="text-green-500 border-green-500/30">
+                        <CheckCircle className="h-3 w-3 mr-1" />
+                        Claimed
+                      </Badge>
+                    )}
+                    {submission.status === "challenged" && (
+                      <Button variant="destructive" size="sm">
+                        View Challenge
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   );
 };

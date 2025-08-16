@@ -1,12 +1,12 @@
 import { SUPPORTED_NETWORKS } from './networks';
 
 export const privyConfig = {
-  appId: import.meta.env.VITE_PRIVY_APP_ID || 'YOUR_PRIVY_APP_ID',
+  appId: import.meta.env.VITE_PRIVY_APP_ID || 'clpispdty00ycl80fpueukbhl',
   config: {
     appearance: {
       theme: 'light',
       accentColor: '#676FFF',
-      logo: '/favicon.ico',
+      logo: '/logo.png',
     },
     loginMethods: ['email', 'wallet', 'google', 'twitter'],
     embeddedWallets: {

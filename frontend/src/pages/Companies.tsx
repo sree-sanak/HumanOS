@@ -3,350 +3,404 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Plus, ShoppingCart, TrendingUp, Video, DollarSign } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { useContracts } from "@/hooks/useContracts";
-import { useActionTypes } from "@/hooks/useActionTypes";
-import { useUSDCApproval } from "@/hooks/useUSDCApproval";
-import { useAccount, useWriteContract } from 'wagmi';
-import { parseUnits, formatUnits } from 'viem';
-import { STAKE_AMOUNTS, ERROR_MESSAGES } from "@/config/constants";
-
-// All data is now fetched dynamically from the blockchain
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Separator } from "@/components/ui/separator";
+import { 
+  Building2, 
+  Plus, 
+  TrendingUp, 
+  Wallet, 
+  DollarSign,
+  Video,
+  Users,
+  ShoppingCart,
+  BarChart3,
+  Eye,
+  Download
+} from "lucide-react";
+import { usePrivy } from "@privy-io/react-auth";
 
 const Companies = () => {
-  const [newActionName, setNewActionName] = useState("");
-  const [selectedActionType, setSelectedActionType] = useState("");
+  const { authenticated } = usePrivy();
+  const [newActionType, setNewActionType] = useState("");
+  const [initialFunding, setInitialFunding] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
-  const { toast } = useToast();
 
-  const { addresses, abis } = useContracts();
-  const { address, isConnected } = useAccount();
-  const { writeContract } = useWriteContract();
-  const { actionTypes, isLoading: actionTypesLoading } = useActionTypes();
-  const { usdcAllowance, usdcBalance, checkAndApprove } = useUSDCApproval();
-
-  const handleCreateActionType = async () => {
-    if (!newActionName) {
-      toast({
-        title: "Missing information",
-        description: ERROR_MESSAGES.MISSING_INFORMATION,
-        variant: "destructive",
-      });
-      return;
+  // Mock data - in real app, this would come from contracts
+  const myActionTypes = [
+    {
+      name: "dancing",
+      totalFunded: "2500.00",
+      videosAvailable: 47,
+      tokenPrice: "12.50",
+      totalPurchased: "1200.00",
+      status: "active"
+    },
+    {
+      name: "product_demo",
+      totalFunded: "5000.00", 
+      videosAvailable: 23,
+      tokenPrice: "21.74",
+      totalPurchased: "800.00",
+      status: "active"
+    },
+    {
+      name: "testimonial",
+      totalFunded: "1500.00",
+      videosAvailable: 12,
+      tokenPrice: "125.00",
+      totalPurchased: "500.00", 
+      status: "low_supply"
     }
+  ];
 
-    try {
-      const approved = await checkAndApprove(STAKE_AMOUNTS.ACTION_TYPE_FUNDING);
-      if (!approved) return;
+  const availableVideos = [
+    {
+      actionType: "dancing",
+      videoHash: "QmXx...abc123",
+      creator: "0x123...456",
+      price: "12.50",
+      quality: "verified",
+      timestamp: "2024-01-15 14:30"
+    },
+    {
+      actionType: "dancing", 
+      videoHash: "QmYy...def456",
+      creator: "0x789...012",
+      price: "12.50",
+      quality: "verified",
+      timestamp: "2024-01-15 12:15"
+    },
+    {
+      actionType: "product_demo",
+      videoHash: "QmZz...ghi789", 
+      creator: "0x345...678",
+      price: "21.74",
+      quality: "premium",
+      timestamp: "2024-01-15 09:45"
+    }
+  ];
 
-      // Create the action type
-      await writeContract({
-        address: addresses.HumanOS,
-        abi: abis.HumanOS,
-        functionName: 'requestNewActionType',
-        args: [newActionName, STAKE_AMOUNTS.ACTION_TYPE_FUNDING],
-      });
+  const stats = [
+    { label: "Active Actions", value: "3", icon: Video, color: "text-primary" },
+    { label: "Total Invested", value: "$9,000", icon: DollarSign, color: "text-success" },
+    { label: "Videos Purchased", value: "156", icon: ShoppingCart, color: "text-accent" },
+    { label: "ROI", value: "+24%", icon: TrendingUp, color: "text-success" }
+  ];
 
-      toast({
-        title: "Action type creation initiated!",
-        description: `"${newActionName}" with 100 USDC funding`,
-      });
+  const handleCreateActionType = () => {
+    if (!newActionType || !initialFunding) return;
+    // Handle action type creation via contract
+    console.log("Creating action type:", newActionType, "with funding:", initialFunding);
+  };
 
-      setNewActionName("");
-    } catch (error) {
-      console.error('Error creating action type:', error);
-      toast({
-        title: "Transaction failed",
-        description: ERROR_MESSAGES.TRANSACTION_FAILED,
-        variant: "destructive",
-      });
+  const handlePurchaseAccess = (actionType: string) => {
+    if (!purchaseAmount) return;
+    // Handle video access purchase via contract
+    console.log("Purchasing access for:", actionType, "amount:", purchaseAmount);
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "active":
+        return <Badge variant="outline" className="text-green-500 border-green-500/30">Active</Badge>;
+      case "low_supply":
+        return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Low Supply</Badge>;
+      case "paused":
+        return <Badge variant="outline" className="text-red-500 border-red-500/30">Paused</Badge>;
+      default:
+        return <Badge variant="outline">Unknown</Badge>;
     }
   };
 
-  const handlePurchaseAccess = async () => {
-    if (!selectedActionType || !purchaseAmount) {
-      toast({
-        title: "Missing information",
-        description: "Please select action type and purchase amount",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      const amountWei = parseUnits(purchaseAmount, 18);
-      const approved = await checkAndApprove(amountWei);
-      if (!approved) return;
-
-      // Purchase video access
-      await writeContract({
-        address: addresses.HumanOS,
-        abi: abis.HumanOS,
-        functionName: 'purchaseVideoAccess',
-        args: [selectedActionType, 1, amountWei], // numVideos=1 for simplicity
-      });
-
-      toast({
-        title: "Purchase initiated!",
-        description: `Video access purchase for ${purchaseAmount} USDC`,
-      });
-
-      setSelectedActionType("");
-      setPurchaseAmount("");
-    } catch (error) {
-      console.error('Error purchasing access:', error);
-      toast({
-        title: "Transaction failed",
-        description: ERROR_MESSAGES.TRANSACTION_FAILED,
-        variant: "destructive",
-      });
+  const getQualityBadge = (quality: string) => {
+    switch (quality) {
+      case "premium":
+        return <Badge variant="outline" className="text-purple-500 border-purple-500/30">Premium</Badge>;
+      case "verified":
+        return <Badge variant="outline" className="text-green-500 border-green-500/30">Verified</Badge>;
+      case "standard":
+        return <Badge variant="outline" className="text-blue-500 border-blue-500/30">Standard</Badge>;
+      default:
+        return <Badge variant="outline">Unknown</Badge>;
     }
   };
+
+  if (!authenticated) {
+    return (
+      <div className="container mx-auto px-6 py-12">
+        <div className="max-w-md mx-auto text-center space-y-6">
+          <div className="p-8 glass rounded-lg">
+            <Building2 className="h-12 w-12 mx-auto mb-4 text-primary" />
+            <h2 className="text-2xl font-bold mb-2">Connect Your Wallet</h2>
+            <p className="text-muted-foreground mb-4">
+              Please connect your wallet to access company features
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto px-6 py-8 space-y-8">
       {/* Header */}
-      <div className="text-center space-y-4">
-        <h1 className="text-4xl font-bold gradient-text">Company Dashboard</h1>
-        <p className="text-muted-foreground text-lg">
-          Create action requests and purchase video access tokens
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold gradient-text">Company Dashboard</h1>
+        <p className="text-muted-foreground">
+          Request action types and purchase video access for your projects
         </p>
-        {isConnected && (
-          <div className="flex justify-center gap-4">
-            <Badge variant="outline" className="px-3 py-1">
-              Connected: {address?.slice(0, 6)}...{address?.slice(-4)}
-            </Badge>
-            {usdcBalance && (
-              <Badge variant="secondary" className="px-3 py-1">
-                USDC Balance: {formatUnits(usdcBalance as bigint, 18)}
-              </Badge>
-            )}
-          </div>
-        )}
-        {!isConnected && (
-          <Badge variant="destructive" className="px-3 py-1">
-            Please connect your wallet to use this dashboard
-          </Badge>
-        )}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-8">
-        {/* Request New Action Type */}
-        <Card className="glass card-glow hover-lift">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Plus className="h-5 w-5" />
-              Request New Action Type
-            </CardTitle>
-            <CardDescription>
-              Create a new human action category with 100 USDC funding
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="actionName">Action Type Name</Label>
-              <Input
-                id="actionName"
-                value={newActionName}
-                onChange={(e) => setNewActionName(e.target.value)}
-                placeholder="e.g., Jumping Jack, Wave Hello"
-                className="glass"
-              />
-            </div>
-
-            <div className="glass p-4 rounded-lg">
+      {/* Stats Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {stats.map((stat, index) => (
+          <Card key={index} className="glass hover-lift">
+            <CardContent className="p-6">
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">Funding Amount</Label>
-                <Badge variant="secondary" className="px-3 py-1">
-                  <DollarSign className="h-3 w-3 mr-1" />
-                  100 USDC
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Fixed funding amount to kickstart action type creation
-              </p>
-            </div>
-
-            <div className="glass p-4 rounded-lg">
-              <div className="flex items-center gap-2 text-info">
-                <Building2 className="h-4 w-4" />
-                <span className="text-sm font-medium">How it works:</span>
-              </div>
-              <ul className="text-xs text-muted-foreground mt-2 space-y-1 pl-6">
-                <li>• Your funding creates a reward pool for creators</li>
-                <li>• Creators earn tokens by submitting valid videos</li>
-                <li>• You can purchase these tokens to access videos</li>
-                <li>• Token prices increase with demand</li>
-              </ul>
-            </div>
-
-            <Button
-              onClick={handleCreateActionType}
-              className="w-full"
-              variant="glow"
-              disabled={!isConnected}
-            >
-              {isConnected ? 'Create Action Type' : 'Connect Wallet to Create'}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Purchase Video Access */}
-        <Card className="glass card-glow hover-lift">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Purchase Video Access
-            </CardTitle>
-            <CardDescription>
-              Buy tokens to access human action videos
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="actionSelect">Action Type</Label>
-              <Select value={selectedActionType} onValueChange={setSelectedActionType}>
-                <SelectTrigger className="glass">
-                  <SelectValue placeholder="Select action type" />
-                </SelectTrigger>
-                <SelectContent className="glass border-border">
-                  {actionTypesLoading ? (
-                    <SelectItem value="loading" disabled>Loading action types...</SelectItem>
-                  ) : actionTypes.length === 0 ? (
-                    <SelectItem value="empty" disabled>No action types available</SelectItem>
-                  ) : (
-                    actionTypes.map((action) => (
-                      <SelectItem key={action.name} value={action.name}>
-                        <div className="flex justify-between items-center w-full">
-                          <span>{action.name}</span>
-                          <Badge variant="outline">{action.tokenPrice}</Badge>
-                        </div>
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="purchaseAmount">Purchase Amount (USDC)</Label>
-              <Input
-                id="purchaseAmount"
-                type="number"
-                min="1"
-                value={purchaseAmount}
-                onChange={(e) => setPurchaseAmount(e.target.value)}
-                placeholder="Amount to spend"
-                className="glass"
-              />
-            </div>
-
-            {selectedActionType && purchaseAmount && (
-              <div className="glass p-4 rounded-lg">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm">Selected Action:</span>
-                  <span className="font-bold text-primary">{selectedActionType}</span>
+                <div>
+                  <p className="text-sm text-muted-foreground">{stat.label}</p>
+                  <p className={`text-2xl font-bold ${stat.color}`}>{stat.value}</p>
                 </div>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="text-sm">Token Price:</span>
-                  <span className="text-success">
-                    {actionTypes.find(a => a.name === selectedActionType)?.tokenPrice || "Loading..."}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="text-sm">Purchase Amount:</span>
-                  <span className="text-warning">{purchaseAmount} USDC</span>
-                </div>
+                <stat.icon className={`h-8 w-8 ${stat.color}`} />
               </div>
-            )}
-
-            <Button
-              onClick={handlePurchaseAccess}
-              className="w-full"
-              variant="success"
-              disabled={!isConnected || !selectedActionType || !purchaseAmount}
-            >
-              {isConnected ? 'Purchase Video Access' : 'Connect Wallet to Purchase'}
-            </Button>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      {/* All Action Types */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Create New Action Type */}
+        <div className="lg:col-span-1">
+          <Card className="glass card-glow">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Plus className="h-5 w-5" />
+                Request New Action
+              </CardTitle>
+              <CardDescription>
+                Create a new action type and fund the reward pool
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="action-name">Action Type Name</Label>
+                <Input
+                  id="action-name"
+                  placeholder="e.g., dancing, waving, product_demo"
+                  value={newActionType}
+                  onChange={(e) => setNewActionType(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="initial-funding">Initial Funding (USDC)</Label>
+                <Input
+                  id="initial-funding"
+                  type="number"
+                  placeholder="Minimum 100 USDC"
+                  value={initialFunding}
+                  onChange={(e) => setInitialFunding(e.target.value)}
+                />
+              </div>
+
+              <div className="p-4 bg-muted/20 rounded-lg border border-primary/20">
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-primary">How it works:</p>
+                  <p>• 100 tokens will be minted initially</p>
+                  <p>• Your USDC creates the initial liquidity pool</p>
+                  <p>• Token price will increase as supply decreases</p>
+                  <p>• You can purchase video access anytime</p>
+                </div>
+              </div>
+
+              <Button 
+                onClick={handleCreateActionType}
+                disabled={!newActionType || !initialFunding || Number(initialFunding) < 100}
+                className="w-full"
+                variant="glow"
+              >
+                Create Action Type
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* My Action Types */}
+        <div className="lg:col-span-2">
+          <Card className="glass card-glow">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BarChart3 className="h-5 w-5" />
+                My Action Types
+              </CardTitle>
+              <CardDescription>
+                Manage your active action types and their performance
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {myActionTypes.map((action, index) => (
+                  <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3 mb-2">
+                          <h4 className="font-semibold capitalize">{action.name}</h4>
+                          {getStatusBadge(action.status)}
+                        </div>
+                        <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground">
+                          <span>Total Funded: ${action.totalFunded}</span>
+                          <span>Videos Available: {action.videosAvailable}</span>
+                          <span>Current Token Price: ${action.tokenPrice}</span>
+                          <span>Total Purchased: ${action.totalPurchased}</span>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm">
+                          <Eye className="h-3 w-3 mr-1" />
+                          View
+                        </Button>
+                        <Button variant="default" size="sm">
+                          <ShoppingCart className="h-3 w-3 mr-1" />
+                          Buy Access
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Available Videos for Purchase */}
       <Card className="glass card-glow">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5" />
-            Available Action Types
+            <Video className="h-5 w-5" />
+            Available Videos
           </CardTitle>
           <CardDescription>
-            All action types currently available in the marketplace
+            Browse and purchase access to verified videos
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {actionTypesLoading ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
-              <p>Loading action types...</p>
-            </div>
-          ) : actionTypes.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <Video className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No action types created yet. Be the first to request one!</p>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {actionTypes.map((action) => (
-                <div key={action.name} className="glass p-4 rounded-lg hover-lift space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold">{action.name}</h3>
-                    <Video className="h-4 w-4 text-primary" />
-                  </div>
+          <div className="mb-4 flex gap-4">
+            <Input
+              placeholder="Amount in USDC"
+              value={purchaseAmount}
+              onChange={(e) => setPurchaseAmount(e.target.value)}
+              className="max-w-xs"
+            />
+            <Button variant="default" disabled={!purchaseAmount}>
+              Purchase Video Access
+            </Button>
+          </div>
+          
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Action Type</TableHead>
+                <TableHead>Creator</TableHead>
+                <TableHead>Quality</TableHead>
+                <TableHead>Price</TableHead>
+                <TableHead>Timestamp</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {availableVideos.map((video, index) => (
+                <TableRow key={index}>
+                  <TableCell className="font-medium capitalize">
+                    {video.actionType}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">
+                    {video.creator}
+                  </TableCell>
+                  <TableCell>{getQualityBadge(video.quality)}</TableCell>
+                  <TableCell className="text-success">${video.price} USDC</TableCell>
+                  <TableCell>{video.timestamp}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => handlePurchaseAccess(video.actionType)}
+                      >
+                        <ShoppingCart className="h-3 w-3 mr-1" />
+                        Buy
+                      </Button>
+                      <Button variant="ghost" size="sm">
+                        <Eye className="h-3 w-3 mr-1" />
+                        Preview
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Token Price:</span>
-                      <span className="text-primary font-medium">{action.tokenPrice}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Token Address:</span>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {action.tokenAddress.slice(0, 6)}...{action.tokenAddress.slice(-4)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Requester:</span>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {action.requester.slice(0, 6)}...{action.requester.slice(-4)}
-                      </span>
-                    </div>
-                  </div>
+      {/* Purchase Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <Card className="glass card-glow">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5" />
+              Purchase Analytics
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">This Month</span>
+                <span className="font-semibold">$2,400 USDC</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Videos Purchased</span>
+                <span className="font-semibold">48 videos</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Avg. Cost per Video</span>
+                <span className="font-semibold">$50.00</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Total ROI</span>
+                <span className="font-semibold text-success">+24.5%</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => {
-                        setSelectedActionType(action.name);
-                        toast({
-                          title: "Action type selected",
-                          description: `Selected ${action.name} for purchase`,
-                        });
-                      }}
-                    >
-                      Select for Purchase
-                    </Button>
+        <Card className="glass card-glow">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Download className="h-5 w-5" />
+              Recent Downloads
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {availableVideos.slice(0, 3).map((video, index) => (
+                <div key={index} className="flex items-center justify-between p-2 border border-border/20 rounded">
+                  <div>
+                    <p className="font-medium capitalize">{video.actionType}</p>
+                    <p className="text-xs text-muted-foreground">{video.videoHash}</p>
                   </div>
+                  <Button variant="ghost" size="sm">
+                    <Download className="h-3 w-3" />
+                  </Button>
                 </div>
               ))}
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };
