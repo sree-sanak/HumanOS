@@ -4,16 +4,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Upload, DollarSign, Clock, Play, Eye, AlertTriangle } from "lucide-react";
+import { Upload, DollarSign, Clock, Play, Eye, AlertTriangle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { WalrusVideoClient } from "@/lib/walrus-client";
+import { useAccount } from "wagmi";
+import { VideoPlayer } from "@/components/VideoPlayer";
+import { useWalrusVideos } from "@/hooks/useWalrusVideos";
+import { useActionTypes } from "@/hooks/useActionTypes";
 
-// Mock data
-const actionTypes = [
-  { id: 1, name: "High Five", reward: "5 USDC" },
-  { id: 2, name: "Jumping Jack", reward: "8 USDC" },
-  { id: 3, name: "Thumbs Up", reward: "3 USDC" },
-  { id: 4, name: "Wave Hello", reward: "4 USDC" },
-];
+// Mock data for submissions - this will be replaced with real data later
+// Note: actionTypes are now fetched dynamically from the contract
 
 const submissions = [
   {
@@ -46,7 +46,12 @@ const Creators = () => {
   const [selectedActionType, setSelectedActionType] = useState<string>("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
+  const { address } = useAccount();
+  const { videos: walrusVideos, refreshVideos } = useWalrusVideos();
+  const { actionTypes, isLoading: actionTypesLoading, error: actionTypesError } = useActionTypes();
+  const walrusClient = new WalrusVideoClient(address);
 
   const handleFileUpload = (file: File) => {
     if (file.type.startsWith('video/')) {
@@ -83,7 +88,7 @@ const Creators = () => {
     }
   };
 
-  const handleSubmitVideo = () => {
+  const handleSubmitVideo = async () => {
     if (!selectedActionType || !videoFile) {
       toast({
         title: "Missing information",
@@ -93,14 +98,44 @@ const Creators = () => {
       return;
     }
 
-    // Mock submission
-    toast({
-      title: "Video submitted successfully!",
-      description: "Your video is now pending review. Stake of 10 USDC has been locked.",
-    });
+    if (!address) {
+      toast({
+        title: "Wallet not connected",
+        description: "Please connect your wallet to submit videos",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUploading(true);
     
-    setVideoFile(null);
-    setSelectedActionType("");
+    try {
+      const result = await walrusClient.upload(videoFile, {
+        epochs: 5,
+        walletAddress: address,
+        description: `${selectedActionType} action video`
+      });
+
+      const blobId = result.newlyCreated?.blobObject.blobId || result.alreadyCertified?.blobId;
+      
+      toast({
+        title: "Video uploaded to Walrus!",
+        description: `Blob ID: ${blobId}. Your video is now pending review. Stake of 10 USDC has been locked.`,
+      });
+      
+      setVideoFile(null);
+      setSelectedActionType("");
+      refreshVideos();
+    } catch (error) {
+      console.error("Upload failed:", error);
+      toast({
+        title: "Upload failed",
+        description: error instanceof Error ? error.message : "An unknown error occurred",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -213,9 +248,16 @@ const Creators = () => {
               onClick={handleSubmitVideo}
               className="w-full"
               variant="glow"
-              disabled={!selectedActionType || !videoFile}
+              disabled={!selectedActionType || !videoFile || isUploading}
             >
-              Submit Video & Stake 10 USDC
+              {isUploading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Uploading to Walrus...
+                </>
+              ) : (
+                "Submit Video & Stake 10 USDC"
+              )}
             </Button>
           </CardContent>
         </Card>
@@ -233,6 +275,38 @@ const Creators = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
+              {/* Walrus Videos */}
+              {walrusVideos.map((video) => (
+                <div 
+                  key={video.blobId}
+                  className="glass p-4 rounded-lg hover-lift space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="text-2xl">🎥</div>
+                      <div>
+                        <p className="font-medium">{video.fileName || 'Untitled Video'}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {video.description || `Blob ID: ${video.blobId.substring(0, 8)}...`}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Size: {(video.size / (1024 * 1024)).toFixed(2)} MB • 
+                          Uploaded: {new Date(video.timestamp).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant="secondary">On Walrus</Badge>
+                  </div>
+
+                  <VideoPlayer 
+                    blobId={video.blobId} 
+                    title={video.fileName || 'Video'}
+                    className="max-w-md"
+                  />
+                </div>
+              ))}
+
+              {/* Mock Submissions for Demo */}
               {submissions.map((submission) => (
                 <div 
                   key={submission.id}
@@ -279,6 +353,13 @@ const Creators = () => {
                   </div>
                 </div>
               ))}
+
+              {walrusVideos.length === 0 && submissions.length === 0 && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Play className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>No submissions yet. Upload your first video!</p>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
