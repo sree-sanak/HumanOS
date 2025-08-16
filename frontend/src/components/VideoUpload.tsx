@@ -2,12 +2,17 @@ import React, { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Upload, Video, AlertCircle, CheckCircle, X, Play, Pause } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Upload, Video, AlertCircle, CheckCircle, X, Play, Pause, Brain, Zap } from 'lucide-react';
 import { toast } from 'sonner';
+import { actionClassifier, ActionClassifier } from '@/services/actionClassifier';
+import type { ActionType } from '@/hooks/useHumanOS';
 
 interface VideoUploadProps {
-  onVideoUploaded: (hash: string) => void;
-  actionType: string;
+  onVideoUploaded: (hash: string, detectedAction?: string) => void;
+  actionType?: string; // Now optional since we auto-detect
+  availableActions: ActionType[];
   maxSizeBytes?: number;
   acceptedFormats?: string[];
 }
@@ -15,6 +20,7 @@ interface VideoUploadProps {
 export const VideoUpload: React.FC<VideoUploadProps> = ({
   onVideoUploaded,
   actionType,
+  availableActions,
   maxSizeBytes = 100 * 1024 * 1024, // 100MB
   acceptedFormats = ['video/mp4', 'video/mov', 'video/avi', 'video/webm']
 }) => {
@@ -24,6 +30,15 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [videoHash, setVideoHash] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  
+  // Action detection state
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [detectedAction, setDetectedAction] = useState<string | null>(null);
+  const [detectionConfidence, setDetectionConfidence] = useState<number>(0);
+  const [hasActiveMarket, setHasActiveMarket] = useState<boolean>(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [showManualSelection, setShowManualSelection] = useState(false);
+  const [manualActionType, setManualActionType] = useState<string>("");
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -40,7 +55,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     return null;
   };
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -54,6 +69,14 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     setSelectedFile(file);
     setUploadError(null);
     setVideoHash(null);
+    setAnalysisError(null);
+    setDetectedAction(null);
+    setDetectionConfidence(0);
+    setHasActiveMarket(false);
+    
+    // Show manual selection immediately instead of auto-analysis
+    setShowManualSelection(true);
+    toast.info('📹 Video loaded! Please select the action type shown in your video.');
   };
 
   const uploadToWalrus = async (file: File): Promise<string> => {
@@ -72,8 +95,80 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     return `walrus_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
   };
 
+  const analyzeVideo = async (file: File) => {
+    setIsAnalyzing(true);
+    setAnalysisError(null);
+    
+    try {
+      toast.info('🧠 Analyzing video with AI...', { duration: 5000 });
+      
+      const result = await actionClassifier.classifyVideo(file, {
+        numFrames: 3, // Reduce frames for faster processing
+        confidenceThreshold: 0.25 // Lower threshold for better detection
+      });
+      
+      if (result.detectedAction) {
+        setDetectedAction(result.detectedAction);
+        setDetectionConfidence(result.confidence);
+        
+        // Check if this action has an active market
+        const hasMarket = ActionClassifier.hasActiveMarket(result.detectedAction, availableActions);
+        setHasActiveMarket(hasMarket);
+        
+        if (hasMarket) {
+          toast.success(`✨ Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)} (${Math.round(result.confidence * 100)}% confidence)`);
+        } else {
+          toast.warning(`🤖 Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)}, but no active market exists`);
+        }
+      } else {
+        toast.warning('🤔 Could not detect a supported action in this video');
+        setAnalysisError('No supported action detected. Please ensure your video clearly shows one of: capping bottle, uncapping pen, or using mouse.');
+      }
+    } catch (error) {
+      console.error('Video analysis failed:', error);
+      
+      let errorMessage = 'AI analysis failed. ';
+      if (error instanceof Error) {
+        if (error.message.includes('timeout')) {
+          errorMessage += 'Model loading timed out - please try again.';
+        } else if (error.message.includes('fetch') || error.message.includes('network')) {
+          errorMessage += 'Check your internet connection and try again.';
+        } else if (error.message.includes('wasm')) {
+          errorMessage += 'Your browser may not support this feature.';
+        } else {
+          errorMessage += 'Please try again or contact support.';
+        }
+      } else {
+        errorMessage += 'Please try again.';
+      }
+      
+      setAnalysisError(errorMessage);
+      toast.error(errorMessage);
+      
+      // Show manual selection as fallback
+      setShowManualSelection(true);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleManualSelection = (actionType: string) => {
+    setManualActionType(actionType);
+    setDetectedAction(actionType);
+    const hasMarket = ActionClassifier.hasActiveMarket(actionType, availableActions);
+    setHasActiveMarket(hasMarket);
+    setShowManualSelection(false);
+    toast.success(`Manual selection: ${ActionClassifier.getActionDisplayName(actionType)}`);
+  };
+
   const handleUpload = async () => {
     if (!selectedFile) return;
+
+    // Check if we can upload
+    if (!detectedAction || !hasActiveMarket) {
+      toast.error('Cannot upload: No supported action detected or no active market');
+      return;
+    }
 
     setIsUploading(true);
     setUploadProgress(0);
@@ -82,8 +177,8 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     try {
       const hash = await uploadToWalrus(selectedFile);
       setVideoHash(hash);
-      onVideoUploaded(hash);
-      toast.success('Video uploaded successfully to Walrus!');
+      onVideoUploaded(hash, detectedAction);
+      toast.success(`Video uploaded successfully! Action: ${ActionClassifier.getActionDisplayName(detectedAction)}`);
     } catch (error) {
       const errorMessage = 'Failed to upload video to Walrus';
       setUploadError(errorMessage);
@@ -128,10 +223,10 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Video className="h-5 w-5" />
-          Upload Video for "{actionType}"
+          Video Upload
         </CardTitle>
         <CardDescription>
-          Upload your video to Walrus decentralized storage
+          Upload your action video and select the action type (AI detection optional)
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -212,16 +307,116 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
                   {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
                 </Button>
               </div>
+              
+              {/* AI Analysis Overlay */}
+              {isAnalyzing && (
+                <div className="absolute top-2 right-2 bg-primary/90 text-primary-foreground px-2 py-1 rounded text-xs flex items-center gap-1">
+                  <Brain className="h-3 w-3 animate-pulse" />
+                  Analyzing...
+                </div>
+              )}
             </div>
 
+            {/* AI Analysis Results */}
+            {detectedAction && (
+              <div className={`p-3 border rounded-lg ${
+                hasActiveMarket 
+                  ? 'bg-success/10 border-success/20' 
+                  : 'bg-warning/10 border-warning/20'
+              }`}>
+                <div className="flex items-center gap-2 mb-2">
+                  <Zap className={`h-4 w-4 ${hasActiveMarket ? 'text-success' : 'text-warning'}`} />
+                  <span className="text-sm font-medium">
+                    AI Detected: {ActionClassifier.getActionDisplayName(detectedAction)}
+                  </span>
+                  <Badge variant="outline" className="text-xs">
+                    {Math.round(detectionConfidence * 100)}% confidence
+                  </Badge>
+                </div>
+                <p className={`text-xs ${
+                  hasActiveMarket ? 'text-success' : 'text-warning'
+                }`}>
+                  {hasActiveMarket 
+                    ? '✅ Ready to upload - this action has an active market!' 
+                    : '⚠️ This action has no active market, video cannot be uploaded'
+                  }
+                </p>
+              </div>
+            )}
+
+            {/* Analysis Error */}
+            {analysisError && (
+              <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
+                <div className="flex items-center gap-2 mb-1">
+                  <AlertCircle className="h-4 w-4 text-warning" />
+                  <span className="text-sm font-medium text-warning">Analysis Issue</span>
+                </div>
+                <p className="text-xs text-muted-foreground">{analysisError}</p>
+              </div>
+            )}
+
+            {/* Manual Selection */}
+            {showManualSelection && (
+              <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Video className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-medium text-primary">Select Action Type</span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => analyzeVideo(selectedFile!)}
+                    disabled={isAnalyzing}
+                    className="text-xs"
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <Brain className="h-3 w-3 animate-pulse mr-1" />
+                        Analyzing...
+                      </>
+                    ) : (
+                      <>
+                        <Brain className="h-3 w-3 mr-1" />
+                        Try AI Detection
+                      </>
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Please select the action shown in your video, or try AI detection (experimental):
+                </p>
+                <Select value={manualActionType} onValueChange={handleManualSelection}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select action type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableActions.map((action) => (
+                      <SelectItem key={action.name} value={action.name}>
+                        <div className="flex items-center justify-between w-full">
+                          <span className="capitalize">{ActionClassifier.getActionDisplayName(action.name)}</span>
+                          <Badge variant="outline" className="ml-2">
+                            Available
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {/* Upload Progress */}
-            {isUploading && (
+            {(isAnalyzing || isUploading) && (
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
-                  <span>Uploading to Walrus...</span>
-                  <span>{uploadProgress}%</span>
+                  <span>{isAnalyzing ? 'Analyzing with AI...' : 'Uploading to Walrus...'}</span>
+                  <span>{isAnalyzing ? '' : `${uploadProgress}%`}</span>
                 </div>
-                <Progress value={uploadProgress} className="h-2" />
+                <Progress 
+                  value={isAnalyzing ? undefined : uploadProgress} 
+                  className={`h-2 ${isAnalyzing ? 'animate-pulse' : ''}`} 
+                />
               </div>
             )}
 
@@ -250,25 +445,33 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
             {!videoHash && (
               <Button
                 onClick={handleUpload}
-                disabled={isUploading}
+                disabled={isUploading || isAnalyzing || !detectedAction || !hasActiveMarket}
                 className="w-full"
                 variant="glow"
               >
-                {isUploading ? 'Uploading...' : 'Upload to Walrus'}
+                {isAnalyzing ? 'Analyzing...' : 
+                 isUploading ? 'Uploading...' : 
+                 !detectedAction ? 'Waiting for AI Analysis...' :
+                 !hasActiveMarket ? 'No Active Market' :
+                 `Upload ${ActionClassifier.getActionDisplayName(detectedAction)}`}
               </Button>
             )}
           </div>
         )}
 
-        {/* Requirements */}
-        <div className="p-4 bg-muted/20 rounded-lg border border-warning/20">
-          <h5 className="font-medium text-warning mb-2">Video Requirements:</h5>
+        {/* Video Requirements */}
+        <div className="p-4 bg-muted/20 rounded-lg border border-primary/20">
+          <h5 className="font-medium text-primary mb-2 flex items-center gap-2">
+            <Video className="h-4 w-4" />
+            Video Requirements:
+          </h5>
           <ul className="text-xs text-muted-foreground space-y-1">
-            <li>• Video must clearly show the requested action: "{actionType}"</li>
-            <li>• Person must be clearly visible throughout the action</li>
+            <li>• Supported actions: <strong>capping bottle</strong>, <strong>uncapping pen</strong>, <strong>using mouse</strong></li>
+            <li>• Person must be clearly visible performing the action</li>
             <li>• Video should be well-lit and high quality</li>
             <li>• Duration should be between 3-30 seconds</li>
-            <li>• No editing or filters that obscure the action</li>
+            <li>• Action should be the main focus of the video</li>
+            <li>• Select the correct action type before uploading</li>
           </ul>
         </div>
 

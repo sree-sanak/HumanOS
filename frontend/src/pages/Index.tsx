@@ -13,23 +13,23 @@ const Index = () => {
       title: "For Creators",
       description: "Submit human action videos and earn USDC rewards through our verification system",
       cta: "Start Earning",
-      link: "/app/creators",
+      link: "/creators",
       gradient: "bg-gradient-primary"
     },
     {
-      icon: Building2, 
+      icon: Building2,
       title: "For Companies",
       description: "Request custom action types and purchase video access tokens for your projects",
       cta: "Create Actions",
-      link: "/app/companies",
+      link: "/companies",
       gradient: "bg-gradient-secondary"
     },
     {
       icon: Shield,
       title: "Protocol Admin",
       description: "Manage challenges, resolve disputes, and monitor protocol health",
-      cta: "Admin Panel", 
-      link: "/app/admin",
+      cta: "Admin Panel",
+      link: "/admin",
       gradient: "bg-gradient-accent"
     }
   ];
@@ -47,9 +47,9 @@ const Index = () => {
       <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b">
         <div className="container mx-auto px-6 py-4 flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <img 
-              src="/logo.png" 
-              alt="HumanOS Logo" 
+            <img
+              src="/logo.png"
+              alt="HumanOS Logo"
               className="h-6 w-6 object-contain"
             />
             <span className="text-xl font-bold">HumanOS</span>
@@ -70,14 +70,14 @@ const Index = () => {
               HumanOS
             </h1>
             <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto">
-              The first decentralized marketplace for human action videos. 
+              The first decentralized marketplace for human action videos.
               Connect companies with creators through blockchain-verified content.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
             <Button variant="glow" size="lg" asChild>
-              <Link to="/app">
+              <Link to="/companies">
                 Launch App <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
@@ -118,7 +118,7 @@ const Index = () => {
               Choose Your Path
             </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Whether you're creating content, requesting actions, or managing the protocol, 
+              Whether you're creating content, requesting actions, or managing the protocol,
               HumanOS provides the tools you need.
             </p>
           </div>

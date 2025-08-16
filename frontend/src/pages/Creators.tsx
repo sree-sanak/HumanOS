@@ -2,10 +2,8 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { 
   Upload, 
@@ -26,9 +24,9 @@ import { VideoUpload } from "@/components/VideoUpload";
 
 const Creators = () => {
   const { authenticated } = usePrivy();
-  const [selectedActionType, setSelectedActionType] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoHash, setVideoHash] = useState("");
+  const [detectedActionType, setDetectedActionType] = useState("");
   
   const {
     actionTypes,
@@ -84,12 +82,19 @@ const Creators = () => {
     }
   };
 
+  const handleVideoUploaded = (hash: string, detectedAction?: string) => {
+    setVideoHash(hash);
+    if (detectedAction) {
+      setDetectedActionType(detectedAction);
+    }
+  };
+
   const handleSubmitVideo = async () => {
-    if (!selectedActionType || !videoFile || !videoHash) return;
-    await submitVideo(selectedActionType, videoHash);
+    if (!detectedActionType || !videoHash) return;
+    await submitVideo(detectedActionType, videoHash);
     // Clear form on success
     if (isConfirmed) {
-      setSelectedActionType("");
+      setDetectedActionType("");
       setVideoFile(null);
       setVideoHash("");
     }
@@ -150,48 +155,35 @@ const Creators = () => {
                 Submit Video
               </CardTitle>
               <CardDescription>
-                Submit a video for verification and earn tokens
+                Upload your action video and submit for verification to earn tokens
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="action-type">Action Type</Label>
-                <Select value={selectedActionType} onValueChange={setSelectedActionType}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select action type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {actionTypes.map((action) => {
-                      const rewardEstimate = parseFloat(action.price) > 0 ? parseFloat(action.price).toFixed(2) : "10.00";
-                      return (
-                        <SelectItem key={action.name} value={action.name}>
-                          <div className="flex items-center justify-between w-full">
-                            <span className="capitalize">{action.name.replace('_', ' ')}</span>
-                            <Badge variant="outline" className="ml-2">
-                              ~${rewardEstimate} USDC
-                            </Badge>
-                          </div>
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {selectedActionType && (
-                <VideoUpload
-                  actionType={selectedActionType}
-                  onVideoUploaded={(hash) => setVideoHash(hash)}
-                />
+              <VideoUpload
+                availableActions={actionTypes}
+                onVideoUploaded={handleVideoUploaded}
+              />
+              
+              {detectedActionType && (
+                <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-success" />
+                    <span className="text-sm font-medium text-success">
+                      Ready to submit: {detectedActionType.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                    </span>
+                  </div>
+                </div>
               )}
 
               <Button 
                 onClick={handleSubmitVideo}
-                disabled={!selectedActionType || !videoHash || isPending || isConfirming}
+                disabled={!detectedActionType || !videoHash || isPending || isConfirming}
                 className="w-full"
                 variant="glow"
               >
-                {isPending || isConfirming ? 'Submitting...' : 'Submit Video (Stake 10 USDC)'}
+                {isPending || isConfirming ? 'Submitting...' : 
+                 !detectedActionType ? 'Upload video first' :
+                 `Submit ${detectedActionType.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())} (Stake 10 USDC)`}
               </Button>
             </CardContent>
           </Card>
@@ -252,13 +244,9 @@ const Creators = () => {
                               </span>
                             </div>
                           </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSelectedActionType(action.name)}
-                          >
-                            Select
-                          </Button>
+                          <Badge variant="outline" className="text-primary">
+                            AI Detectable
+                          </Badge>
                         </div>
                       </div>
                     );

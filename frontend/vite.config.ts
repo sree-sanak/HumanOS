@@ -14,4 +14,10 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  optimizeDeps: {
+    exclude: ["@xenova/transformers"],
+  },
+  worker: {
+    format: "es",
+  },
 });

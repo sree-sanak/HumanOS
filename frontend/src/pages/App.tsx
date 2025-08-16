@@ -13,9 +13,9 @@ const AppPage = () => {
       <main className="pb-8">
         <Routes>
           {/* Default redirect to creators */}
-          <Route path="/" element={<Navigate to="/app/creators" replace />} />
-          <Route path="/creators" element={<Creators />} />
+          <Route path="/" element={<Navigate to="/" replace />} />
           <Route path="/companies" element={<Companies />} />
+          <Route path="/creators" element={<Creators />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

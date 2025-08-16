@@ -13,14 +13,14 @@
   },
   "flowTestnet": {
     "chainId": 545,
-    "timestamp": "2025-08-16T13:05:24.613Z",
+    "timestamp": "2025-08-16T13:54:52.634Z",
     "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
     "contracts": {
-      "MockUSDC": "0x6DfA365E79Fd02ae66B1781AB251fb59658F1230",
-      "WETH": "0x8b4192E293a2376A307B16d17eCb0B3Ea33650Ad",
-      "UniswapV2Factory": "0x05E57fe276e721c95710f4DfcC0e6036bE4c0122",
-      "UniswapV2Router02": "0x776Aa7a1D288b26DABf372e8Aa0211c3c859e1a6",
-      "HumanOS": "0x122e3878300aF8ba2B66d5F3d5f0d298f664301b"
+      "MockUSDC": "0x6BCB132028652998B3110d994f5d4179Ae2ba28d",
+      "WETH": "0xcF8e9fE12367045c5f05C5d92047BAF6180B51ec",
+      "UniswapV2Factory": "0xE6A2bC4dADb3aED21Fd3ade86AfD6A43E2a10f6F",
+      "UniswapV2Router02": "0xd4B09d902C300BD3820372737E4914A5f62D7763",
+      "HumanOS": "0x1000e67686A5E9180919dC9E8a24D5c0aea18a88"
     }
   }
 }

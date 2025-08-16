@@ -6,9 +6,9 @@ import { Wallet, Users, Building2, Shield } from "lucide-react";
 
 export const AppNavigation: React.FC = () => {
   const navItems = [
-    { to: "/app/creators", label: "Creators", icon: Users },
-    { to: "/app/companies", label: "Companies", icon: Building2 },
-    { to: "/app/admin", label: "Admin", icon: Shield }
+    { to: "/creators", label: "Creators", icon: Users },
+    { to: "/companies", label: "Companies", icon: Building2 },
+    { to: "/admin", label: "Admin", icon: Shield }
   ];
 
   return (
@@ -17,9 +17,9 @@ export const AppNavigation: React.FC = () => {
         <div className="flex items-center justify-between">
           {/* Logo - goes to homepage */}
           <NavLink to="/" className="flex items-center space-x-2">
-            <img 
-              src="/logo.png" 
-              alt="HumanOS Logo" 
+            <img
+              src="/logo.png"
+              alt="HumanOS Logo"
               className="w-8 h-8 object-contain"
             />
             <span className="text-xl font-bold gradient-text">HumanOS</span>
