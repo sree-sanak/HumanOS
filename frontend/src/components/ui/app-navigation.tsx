@@ -17,9 +17,11 @@ export const AppNavigation: React.FC = () => {
         <div className="flex items-center justify-between">
           {/* Logo - goes to homepage */}
           <NavLink to="/" className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-primary rounded-lg flex items-center justify-center">
-              <Wallet className="h-4 w-4 text-primary-foreground" />
-            </div>
+            <img 
+              src="/logo.png" 
+              alt="HumanOS Logo" 
+              className="w-8 h-8 object-contain"
+            />
             <span className="text-xl font-bold gradient-text">HumanOS</span>
           </NavLink>
 
