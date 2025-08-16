@@ -31,6 +31,11 @@ module.exports = {
     localhost: {
       url: "http://127.0.0.1:8545"
     },
+    flowTestnet: {
+      url: "https://testnet.evm.nodes.onflow.org",
+      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
+      chainId: 545,
+    },
     baseSepolia: {
       url: "https://sepolia.base.org",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
