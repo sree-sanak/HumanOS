@@ -20,35 +20,7 @@ import { useContracts } from "@/hooks/useContracts";
 import { useAccount, useReadContract, useWriteContract } from 'wagmi';
 import { formatUnits } from 'viem';
 
-// Mock data
-const challengedSubmissions = [
-  {
-    id: "SUB-002",
-    actionType: "Jumping Jack",
-    submitter: "0x1234...5678",
-    challenger: "0xabcd...ef01",
-    timeLeft: "1h 23m",
-    videoUrl: "#",
-    stake: "25 USDC"
-  },
-  {
-    id: "SUB-005", 
-    actionType: "High Five",
-    submitter: "0x9876...5432",
-    challenger: "0x1111...2222",
-    timeLeft: "45m",
-    videoUrl: "#",
-    stake: "25 USDC"
-  }
-];
-
-const protocolStats = {
-  totalFees: "1,245.50 USDC",
-  activeActionTypes: 12,
-  totalSubmissions: 847,
-  pendingChallenges: 2,
-  protocolTVL: "15,680 USDC"
-};
+// All data is now fetched dynamically from the blockchain
 
 const Admin = () => {
   const [isPaused, setIsPaused] = useState(false);
@@ -240,71 +212,11 @@ const Admin = () => {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {challengedSubmissions.map((challenge) => (
-                <div key={challenge.id} className="glass p-4 rounded-lg space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold">{challenge.actionType}</h3>
-                      <p className="text-sm text-muted-foreground">ID: {challenge.id}</p>
-                    </div>
-                    <Badge variant="destructive">Challenged</Badge>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <span className="text-muted-foreground">Submitter:</span>
-                      <p className="font-mono">{challenge.submitter}</p>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Challenger:</span>
-                      <p className="font-mono">{challenge.challenger}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-warning">
-                    <AlertTriangle className="h-4 w-4" />
-                    <span className="text-sm">Resolution due in {challenge.timeLeft}</span>
-                  </div>
-
-                  <div className="glass p-3 rounded-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Video className="h-4 w-4" />
-                      <span className="text-sm font-medium">Video Preview</span>
-                    </div>
-                    <div className="bg-muted rounded-lg h-32 flex items-center justify-center">
-                      <Play className="h-8 w-8 text-muted-foreground" />
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button 
-                      variant="success" 
-                      size="sm" 
-                      className="flex-1"
-                      onClick={() => handleResolveChallenge(challenge.id, 'submitter')}
-                      disabled={!isConnected}
-                    >
-                      Approve Submitter
-                    </Button>
-                    <Button 
-                      variant="destructive" 
-                      size="sm" 
-                      className="flex-1"
-                      onClick={() => handleResolveChallenge(challenge.id, 'challenger')}
-                      disabled={!isConnected}
-                    >
-                      Approve Challenger
-                    </Button>
-                  </div>
-                </div>
-              ))}
-
-              {challengedSubmissions.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <AlertTriangle className="mx-auto h-12 w-12 mb-4" />
-                  <p>No pending challenges to resolve</p>
-                </div>
-              )}
+              <div className="text-center py-8 text-muted-foreground">
+                <AlertTriangle className="mx-auto h-12 w-12 mb-4" />
+                <p>No pending challenges to resolve</p>
+                <p className="text-sm mt-2">Challenge resolution will be implemented with real blockchain data</p>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -322,11 +234,6 @@ const Admin = () => {
             <CardContent className="space-y-4">
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Total TVL</span>
-                  <span className="font-bold text-primary">{protocolStats.protocolTVL}</span>
-                </div>
-                <Separator />
-                <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Fees Collected</span>
                   <span className="font-bold text-success">
                     {protocolFees ? formatUnits(protocolFees as bigint, 18) : '0'} USDC
@@ -334,18 +241,15 @@ const Admin = () => {
                 </div>
                 <Separator />
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Active Actions</span>
-                  <span className="font-bold">{protocolStats.activeActionTypes}</span>
+                  <span className="text-sm text-muted-foreground">Contract Address</span>
+                  <span className="text-xs font-mono">
+                    {addresses.HumanOS.slice(0, 6)}...{addresses.HumanOS.slice(-4)}
+                  </span>
                 </div>
                 <Separator />
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Total Submissions</span>
-                  <span className="font-bold">{protocolStats.totalSubmissions}</span>
-                </div>
-                <Separator />
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Pending Challenges</span>
-                  <Badge variant="destructive">{protocolStats.pendingChallenges}</Badge>
+                  <span className="text-sm text-muted-foreground">Status</span>
+                  <Badge variant="default">Dynamic Data</Badge>
                 </div>
               </div>
             </CardContent>
@@ -357,8 +261,8 @@ const Admin = () => {
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-primary" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Creators</p>
-                  <p className="text-lg font-bold">234</p>
+                  <p className="text-sm text-muted-foreground">Network</p>
+                  <p className="text-lg font-bold">Localhost</p>
                 </div>
               </div>
             </Card>
@@ -367,8 +271,8 @@ const Admin = () => {
               <div className="flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-secondary" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Companies</p>
-                  <p className="text-lg font-bold">18</p>
+                  <p className="text-sm text-muted-foreground">Chain ID</p>
+                  <p className="text-lg font-bold">31337</p>
                 </div>
               </div>
             </Card>

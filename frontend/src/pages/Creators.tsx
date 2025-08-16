@@ -2,9 +2,7 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Upload, DollarSign, Clock, Play, Eye, AlertTriangle, Loader2 } from "lucide-react";
+import { Upload, DollarSign, Play, Eye, AlertTriangle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { WalrusVideoClient } from "@/lib/walrus-client";
 import { useAccount } from "wagmi";
@@ -12,35 +10,7 @@ import { VideoPlayer } from "@/components/VideoPlayer";
 import { useWalrusVideos } from "@/hooks/useWalrusVideos";
 import { useActionTypes } from "@/hooks/useActionTypes";
 
-// Mock data for submissions - this will be replaced with real data later
-// Note: actionTypes are now fetched dynamically from the contract
-
-const submissions = [
-  {
-    id: "SUB-001",
-    actionType: "High Five",
-    status: "Approved",
-    timeLeft: null,
-    canClaim: true,
-    thumbnail: "🎥"
-  },
-  {
-    id: "SUB-002", 
-    actionType: "Jumping Jack",
-    status: "Challenged",
-    timeLeft: "2h 34m",
-    canClaim: false,
-    thumbnail: "🎥"
-  },
-  {
-    id: "SUB-003",
-    actionType: "Wave Hello", 
-    status: "Pending",
-    timeLeft: "5h 12m",
-    canClaim: false,
-    thumbnail: "🎥"
-  }
-];
+// All data is now fetched dynamically from the blockchain
 
 const Creators = () => {
   const [selectedActionType, setSelectedActionType] = useState<string>("");
@@ -138,15 +108,6 @@ const Creators = () => {
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-      "Pending": "secondary",
-      "Challenged": "destructive", 
-      "Approved": "default",
-      "Claimed": "outline"
-    };
-    return <Badge variant={variants[status] || "default"}>{status}</Badge>;
-  };
 
   return (
     <div className="container mx-auto px-6 py-8 space-y-8">
@@ -176,17 +137,45 @@ const Creators = () => {
               <label className="text-sm font-medium">Action Type</label>
               <Select value={selectedActionType} onValueChange={setSelectedActionType}>
                 <SelectTrigger className="glass">
-                  <SelectValue placeholder="Select an action type" />
+                  <SelectValue 
+                    placeholder={
+                      actionTypesLoading 
+                        ? "Loading action types..." 
+                        : actionTypes.length === 0 
+                          ? "No action types available" 
+                          : "Select an action type"
+                    } 
+                  />
                 </SelectTrigger>
                 <SelectContent className="glass border-border">
-                  {actionTypes.map((action) => (
-                    <SelectItem key={action.id} value={action.name}>
-                      <div className="flex justify-between items-center w-full">
-                        <span>{action.name}</span>
-                        <span className="text-success font-medium">{action.reward}</span>
+                  {actionTypesLoading ? (
+                    <SelectItem value="loading" disabled>
+                      <div className="flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Loading...</span>
                       </div>
                     </SelectItem>
-                  ))}
+                  ) : actionTypesError ? (
+                    <SelectItem value="error" disabled>
+                      <div className="flex items-center gap-2 text-destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        <span>Error loading action types</span>
+                      </div>
+                    </SelectItem>
+                  ) : actionTypes.length === 0 ? (
+                    <SelectItem value="empty" disabled>
+                      <span className="text-muted-foreground">No action types created yet</span>
+                    </SelectItem>
+                  ) : (
+                    actionTypes.map((action) => (
+                      <SelectItem key={action.name} value={action.name}>
+                        <div className="flex justify-between items-center w-full">
+                          <span>{action.name}</span>
+                          <span className="text-success font-medium">{action.tokenPrice}</span>
+                        </div>
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -248,7 +237,7 @@ const Creators = () => {
               onClick={handleSubmitVideo}
               className="w-full"
               variant="glow"
-              disabled={!selectedActionType || !videoFile || isUploading}
+              disabled={!selectedActionType || !videoFile || isUploading || actionTypesLoading || actionTypes.length === 0}
             >
               {isUploading ? (
                 <>
@@ -306,55 +295,7 @@ const Creators = () => {
                 </div>
               ))}
 
-              {/* Mock Submissions for Demo */}
-              {submissions.map((submission) => (
-                <div 
-                  key={submission.id}
-                  className="glass p-4 rounded-lg hover-lift space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="text-2xl">{submission.thumbnail}</div>
-                      <div>
-                        <p className="font-medium">{submission.actionType}</p>
-                        <p className="text-sm text-muted-foreground">ID: {submission.id}</p>
-                      </div>
-                    </div>
-                    {getStatusBadge(submission.status)}
-                  </div>
-
-                  {submission.timeLeft && (
-                    <div className="flex items-center gap-2 text-warning">
-                      <Clock className="h-4 w-4" />
-                      <span className="text-sm">Challenge ends in {submission.timeLeft}</span>
-                    </div>
-                  )}
-
-                  <div className="flex gap-2">
-                    {submission.canClaim && (
-                      <Button size="sm" variant="success" className="flex-1">
-                        Claim Reward
-                      </Button>
-                    )}
-                    {submission.status === "Pending" && (
-                      <Button 
-                        size="sm" 
-                        variant="warning" 
-                        className="flex-1"
-                        onClick={() => toast({
-                          title: "Challenge submitted",
-                          description: "15 USDC stake locked for challenge",
-                        })}
-                      >
-                        <AlertTriangle className="h-4 w-4 mr-1" />
-                        Challenge (15 USDC)
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              {walrusVideos.length === 0 && submissions.length === 0 && (
+              {walrusVideos.length === 0 && (
                 <div className="text-center py-8 text-muted-foreground">
                   <Play className="h-12 w-12 mx-auto mb-4 opacity-50" />
                   <p>No submissions yet. Upload your first video!</p>

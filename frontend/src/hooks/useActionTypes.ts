@@ -35,17 +35,10 @@ export function useActionTypes() {
         });
 
         // Get all ActionTypeRequested events to find created action types
-        const events = await publicClient.getLogs({
+        const events = await publicClient.getContractEvents({
           address: addresses.HumanOS,
-          event: {
-            type: 'event',
-            name: 'ActionTypeRequested',
-            inputs: [
-              { type: 'string', name: 'actionType', indexed: false },
-              { type: 'address', name: 'requester', indexed: false },
-              { type: 'uint256', name: 'fee', indexed: false }
-            ]
-          },
+          abi: abis.HumanOS,
+          eventName: 'ActionTypeRequested',
           fromBlock: 'earliest',
           toBlock: 'latest'
         });
@@ -54,7 +47,7 @@ export function useActionTypes() {
         const actionTypesData: ActionType[] = [];
         
         for (const event of events) {
-          const [actionTypeName, requester] = event.args as [string, string, bigint];
+          const { actionType: actionTypeName, requester } = event.args;
           
           try {
             // Get token address for this action type
