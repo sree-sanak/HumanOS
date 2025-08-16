@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, Users, Building2, Shield, Play, TrendingUp, Zap } from "lucide-react";
+import { AuthButton } from "@/components/AuthButton";
 
 const Index = () => {
   const features = [
@@ -42,8 +43,19 @@ const Index = () => {
 
   return (
     <div className="min-h-screen">
+      {/* Navigation */}
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b">
+        <div className="container mx-auto px-6 py-4 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <Zap className="h-6 w-6 text-primary" />
+            <span className="text-xl font-bold">HumanOS</span>
+          </div>
+          <AuthButton />
+        </div>
+      </nav>
+
       {/* Hero Section */}
-      <section className="relative overflow-hidden py-24 px-6">
+      <section className="relative overflow-hidden py-24 px-6 mt-16">
         <div className="container mx-auto text-center space-y-8">
           <div className="space-y-4">
             <Badge className="px-4 py-2 text-sm bg-primary/10 text-primary border-primary/20">
