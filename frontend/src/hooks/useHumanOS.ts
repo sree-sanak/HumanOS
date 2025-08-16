@@ -47,6 +47,7 @@ export const useHumanOS = () => {
 
   const [actionTypes, setActionTypes] = useState<ActionType[]>([]);
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
+  const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
   const [pendingChallenges, setPendingChallenges] = useState<any[]>([]);
 
   // Get current chain ID and contract addresses
@@ -518,6 +519,50 @@ export const useHumanOS = () => {
     }
   };
 
+  // Load all submissions from the contract
+  const loadAllSubmissions = async () => {
+    if (!humanOSAddress || !nextSubmissionId) return;
+
+    try {
+      const submissions: Submission[] = [];
+      const totalSubmissions = Number(nextSubmissionId);
+
+      for (let i = 0; i < totalSubmissions; i++) {
+        try {
+          const submission = await readContract(config, {
+            address: humanOSAddress as `0x${string}`,
+            abi: HumanOSABI.abi,
+            functionName: 'submissions',
+            args: [i],
+          });
+
+          if (submission) {
+            submissions.push({
+              id: i,
+              submitter: submission[0],        // address submitter
+              actionType: submission[5],       // string actionType (index 5)
+              videoHash: submission[6],        // string videoHash (index 6)
+              stakeAmount: formatUnits(submission[2], 18), // uint256 stakeAmount
+              challengeDeadline: Number(submission[3]),   // uint256 challengeDeadline
+              challenged: submission[7],       // bool challenged (index 7)
+              challenger: submission[1],       // address challenger
+              challengerStake: formatUnits(submission[4], 18), // uint256 challengerStake
+              resolved: submission[8],         // bool resolved (index 8)
+              tokenMinted: submission[9],      // bool tokenMinted (index 9)
+            });
+          }
+        } catch (err) {
+          // Skip invalid submissions
+          continue;
+        }
+      }
+
+      setAllSubmissions(submissions);
+    } catch (error) {
+      console.error('Error loading all submissions:', error);
+    }
+  };
+
   // Load submissions for current user
   const loadUserSubmissions = async () => {
     if (!address || !nextSubmissionId) return;
@@ -584,6 +629,7 @@ export const useHumanOS = () => {
   useEffect(() => {
     if (humanOSAddress) {
       loadActionTypes();
+      loadAllSubmissions();
     }
   }, [nextSubmissionId, humanOSAddress]);
 
@@ -598,6 +644,7 @@ export const useHumanOS = () => {
       // Reload data after successful transaction
       loadActionTypes();
       loadUserSubmissions();
+      loadAllSubmissions();
     }
   }, [isConfirmed]);
 
@@ -605,6 +652,7 @@ export const useHumanOS = () => {
     // State
     actionTypes,
     userSubmissions,
+    allSubmissions,
     pendingChallenges,
     usdcBalance: formatUSDCBalance(),
     

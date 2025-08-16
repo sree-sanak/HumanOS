@@ -6,11 +6,11 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Separator } from "@/components/ui/separator";
-import { 
-  Building2, 
-  Plus, 
-  TrendingUp, 
-  Wallet, 
+import {
+  Building2,
+  Plus,
+  TrendingUp,
+  Wallet,
   DollarSign,
   Video,
   Users,
@@ -28,9 +28,11 @@ const Companies = () => {
   const [initialFunding, setInitialFunding] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
   const [selectedActionType, setSelectedActionType] = useState("");
-  
+
   const {
     actionTypes,
+    userSubmissions,
+    allSubmissions,
     usdcBalance,
     requestNewActionType,
     purchaseVideoAccess,
@@ -50,40 +52,23 @@ const Companies = () => {
     status: action.totalVideos > 5 ? "active" : action.totalVideos > 0 ? "low_supply" : "paused"
   }));
 
-  const availableVideos = [
-    {
-      actionType: "dancing",
-      videoHash: "QmXx4vB2Kc8Nw9aS7",
-      creator: "0x1a2b3c...4d5e6f",
-      price: "15.25",
-      quality: "verified",
-      timestamp: "2025-08-16 10:15"
-    },
-    {
-      actionType: "waving", 
-      videoHash: "QmYy8mT5Jq3Pz1R4",
-      creator: "0x7g8h9i...0j1k2l",
-      price: "12.50",
-      quality: "verified",
-      timestamp: "2025-08-16 09:42"
-    },
-    {
-      actionType: "product_demo",
-      videoHash: "QmZz2pE7Nx6Qy3M9", 
-      creator: "0x3m4n5o...6p7q8r",
-      price: "28.75",
-      quality: "premium",
-      timestamp: "2025-08-16 08:33"
-    },
-    {
-      actionType: "greeting",
-      videoHash: "QmAa9qL4Bx2Cy8N1",
-      creator: "0x9s0t1u...2v3w4x",
-      price: "18.00",
-      quality: "standard",
-      timestamp: "2025-08-16 07:20"
-    }
-  ];
+  // Transform submissions to available videos format
+  const availableVideos = allSubmissions
+    .filter(submission => submission.tokenMinted && !submission.challenged) // Only show successful, unchallenged submissions
+    .map(submission => {
+      // Find the corresponding action type to get price info
+      const actionType = actionTypes.find(at => at.name === submission.actionType);
+      
+      return {
+        actionType: submission.actionType,
+        videoHash: submission.videoHash,
+        creator: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-6)}`,
+        price: actionType?.price || submission.stakeAmount, // Use action type price or stake amount
+        quality: submission.stakeAmount && parseFloat(submission.stakeAmount) > 20 ? "premium" : 
+                submission.stakeAmount && parseFloat(submission.stakeAmount) > 10 ? "verified" : "standard",
+        timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString() // Convert from Unix timestamp
+      };
+    });
 
   // Calculate total invested from actual funding amounts
   const totalInvested = actionTypes.reduce((sum, action) => {
@@ -94,7 +79,7 @@ const Companies = () => {
   const stats = [
     { label: "Active Actions", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
     { label: "Total Invested", value: `$${totalInvested.toLocaleString()}`, icon: DollarSign, color: "text-success" },
-    { label: "Videos Purchased", value: availableVideos.length.toString(), icon: ShoppingCart, color: "text-accent" },
+    { label: "Videos Available", value: availableVideos.length.toString(), icon: ShoppingCart, color: "text-accent" },
     { label: "USDC Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
   ];
 
@@ -234,7 +219,7 @@ const Companies = () => {
                 </div>
               </div>
 
-              <Button 
+              <Button
                 onClick={handleCreateActionType}
                 disabled={!newActionType || !initialFunding || Number(initialFunding) < 100 || isPending || isConfirming}
                 className="w-full"
@@ -287,8 +272,8 @@ const Companies = () => {
                             <Eye className="h-3 w-3 mr-1" />
                             View
                           </Button>
-                          <Button 
-                            variant="default" 
+                          <Button
+                            variant="default"
                             size="sm"
                             onClick={() => setSelectedActionType(action.name)}
                           >
@@ -318,22 +303,38 @@ const Companies = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="mb-4 flex gap-4">
-            <Input
-              placeholder="Amount in USDC"
-              value={purchaseAmount}
-              onChange={(e) => setPurchaseAmount(e.target.value)}
-              className="max-w-xs"
-            />
-            <Button 
-              variant="default" 
-              disabled={!purchaseAmount || isPending || isConfirming}
-              onClick={() => selectedActionType && handlePurchaseAccess(selectedActionType)}
-            >
-              {isPending || isConfirming ? 'Purchasing...' : 'Purchase Video Access'}
-            </Button>
+          <div className="mb-4 space-y-4">
+            <div className="flex gap-4 items-end">
+              <div className="space-y-2">
+                <Label htmlFor="purchase-amount">Amount in USDC</Label>
+                <Input
+                  id="purchase-amount"
+                  placeholder="Amount in USDC"
+                  value={purchaseAmount}
+                  onChange={(e) => setPurchaseAmount(e.target.value)}
+                  className="max-w-xs"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="selected-action">Selected Action</Label>
+                <div className="max-w-xs p-2 bg-muted/20 rounded border">
+                  {selectedActionType ? (
+                    <span className="capitalize text-sm">{selectedActionType.replace('_', ' ')}</span>
+                  ) : (
+                    <span className="text-muted-foreground text-sm">Select a video below</span>
+                  )}
+                </div>
+              </div>
+              <Button
+                variant="default"
+                disabled={!purchaseAmount || !selectedActionType || isPending || isConfirming}
+                onClick={() => selectedActionType && handlePurchaseAccess(selectedActionType)}
+              >
+                {isPending || isConfirming ? 'Purchasing...' : 'Purchase Video Access'}
+              </Button>
+            </div>
           </div>
-          
+
           <Table>
             <TableHeader>
               <TableRow>
@@ -346,96 +347,56 @@ const Companies = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {availableVideos.map((video, index) => (
-                <TableRow key={index}>
-                  <TableCell className="font-medium capitalize">
-                    {video.actionType}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">
-                    {video.creator}
-                  </TableCell>
-                  <TableCell>{getQualityBadge(video.quality)}</TableCell>
-                  <TableCell className="text-success">${video.price} USDC</TableCell>
-                  <TableCell>{video.timestamp}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => {
-                          setSelectedActionType(video.actionType);
-                          handlePurchaseAccess(video.actionType);
-                        }}
-                        disabled={isPending || isConfirming}
-                      >
-                        <ShoppingCart className="h-3 w-3 mr-1" />
-                        {isPending || isConfirming ? 'Buying...' : 'Buy'}
-                      </Button>
-                      <Button variant="ghost" size="sm">
-                        <Eye className="h-3 w-3 mr-1" />
-                        Preview
-                      </Button>
-                    </div>
+              {availableVideos.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center p-8 text-muted-foreground">
+                    <Video className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No videos available yet.</p>
+                    <p className="text-sm">Check back later for new video submissions.</p>
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                availableVideos.map((video, index) => (
+                  <TableRow key={index}>
+                    <TableCell className="font-medium capitalize">
+                      {video.actionType.replace('_', ' ')}
+                    </TableCell>
+                    <TableCell className="font-mono text-sm">
+                      {video.creator}
+                    </TableCell>
+                    <TableCell>{getQualityBadge(video.quality)}</TableCell>
+                    <TableCell className="text-success">
+                      ${parseFloat(video.price).toFixed(2)} USDC
+                    </TableCell>
+                    <TableCell className="text-sm">{video.timestamp}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedActionType(video.actionType);
+                            setPurchaseAmount(video.price);
+                          }}
+                          disabled={isPending || isConfirming}
+                        >
+                          <ShoppingCart className="h-3 w-3 mr-1" />
+                          Select
+                        </Button>
+                        <Button variant="ghost" size="sm">
+                          <Eye className="h-3 w-3 mr-1" />
+                          Preview
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
 
-      {/* Purchase Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <Card className="glass card-glow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5" />
-              Purchase Analytics
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">This Month</span>
-                <span className="font-semibold">${(availableVideos.reduce((sum, video) => sum + parseFloat(video.price), 0) * 0.8).toFixed(2)} USDC</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Videos Purchased</span>
-                <span className="font-semibold">{availableVideos.length} videos</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Avg. Cost per Video</span>
-                <span className="font-semibold">${(availableVideos.reduce((sum, video) => sum + parseFloat(video.price), 0) / availableVideos.length).toFixed(2)}</span>
-              </div>
-              <Separator />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="glass card-glow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Download className="h-5 w-5" />
-              Recent Downloads
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {availableVideos.slice(0, 3).map((video, index) => (
-                <div key={index} className="flex items-center justify-between p-2 border border-border/20 rounded">
-                  <div>
-                    <p className="font-medium capitalize">{video.actionType}</p>
-                    <p className="text-xs text-muted-foreground">{video.videoHash}</p>
-                  </div>
-                  <Button variant="ghost" size="sm">
-                    <Download className="h-3 w-3" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 };
