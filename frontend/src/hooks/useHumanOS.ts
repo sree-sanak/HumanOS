@@ -72,6 +72,9 @@ export const useHumanOS = () => {
     hash,
   });
 
+  // State for multi-step transactions
+  const [pendingApproval, setPendingApproval] = useState(false);
+
   const [actionTypes, setActionTypes] = useState<ActionType[]>([]);
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
@@ -133,7 +136,30 @@ export const useHumanOS = () => {
     functionName: 'nextSubmissionId',
   });
 
-  // Request new action type
+  // Request new action type - Step 1: Approve USDC spending  
+  const approveUSDCForActionType = async (usdcAmount: string) => {
+    if (!isConnected) {
+      toast.error('Please connect your wallet');
+      return;
+    }
+
+    try {
+      const amount = parseUnits(usdcAmount, 18); // MockUSDC has 18 decimals
+      
+      toast.info('Step 1: Approving USDC spending...');
+      writeContract({
+        address: usdcAddress as `0x${string}`,
+        abi: MockUSDCABI.abi,
+        functionName: 'approve',
+        args: [humanOSAddress, amount],
+      });
+    } catch (error) {
+      console.error('Error approving USDC:', error);
+      toast.error('Failed to approve USDC spending');
+    }
+  };
+
+  // Request new action type - Step 2: Create action type
   const requestNewActionType = async (actionType: string, usdcAmount: string) => {
     if (!isConnected) {
       toast.error('Please connect your wallet');
@@ -143,24 +169,13 @@ export const useHumanOS = () => {
     try {
       const amount = parseUnits(usdcAmount, 18); // MockUSDC has 18 decimals
       
-      // First approve USDC spending
-      await writeContract({
-        address: usdcAddress as `0x${string}`,
-        abi: MockUSDCABI.abi,
-        functionName: 'approve',
-        args: [humanOSAddress, amount],
-      });
-
-      // Wait for approval confirmation
-      // Then call requestNewActionType
-      await writeContract({
+      toast.info('Step 2: Creating action type...');
+      writeContract({
         address: humanOSAddress as `0x${string}`,
         abi: HumanOSABI.abi,
         functionName: 'requestNewActionType',
         args: [actionType, amount],
       });
-
-      toast.success('Action type created successfully!');
     } catch (error) {
       console.error('Error creating action type:', error);
       toast.error('Failed to create action type');
@@ -723,6 +738,7 @@ export const useHumanOS = () => {
     error,
     
     // Functions
+    approveUSDCForActionType,
     requestNewActionType,
     submitVideo,
     challengeSubmission,
