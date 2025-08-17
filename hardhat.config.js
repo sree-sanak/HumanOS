@@ -1,6 +1,7 @@
 require("dotenv").config();
 require("@nomicfoundation/hardhat-ignition");
 require("@nomicfoundation/hardhat-ignition-ethers");
+require("@nomicfoundation/hardhat-verify");
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
@@ -36,14 +37,22 @@ module.exports = {
       url: "https://testnet.hashio.io/api",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
       chainId: 296,
-      gasPrice: 50000000000, // 50 gwei
+      gasPrice: 350000000000, // 350 gwei (minimum required)
     },
     zircuitTestnet: {
-      url: "https://zircuit1-testnet.p2pify.com",
+      url: "https://garfield-testnet.zircuit.com/",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-      chainId: 48899,
+      chainId: 48898,
       gasPrice: 1000000000, // 1 gwei
     },
+  },
+  etherscan: {
+    enabled: false
+  },
+  sourcify: {
+    enabled: true,
+    apiUrl: 'https://sourcify.dev/server',
+    browserUrl: 'https://repo.sourcify.dev'
   },
   paths: {
     sources: "./contracts",

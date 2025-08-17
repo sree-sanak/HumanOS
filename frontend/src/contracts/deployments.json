@@ -13,26 +13,26 @@
   },
   "hederaTestnet": {
     "chainId": 296,
-    "timestamp": "",
-    "deployer": "",
+    "timestamp": "2025-08-17T05:49:35.916Z",
+    "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
     "contracts": {
-      "MockUSDC": "",
-      "WETH": "",
-      "UniswapV2Factory": "",
-      "UniswapV2Router02": "",
-      "HumanOS": ""
+      "MockUSDC": "0xD0f402937681A03e5aB75cBF8533bF2074A8EeDB",
+      "WETH": "0x59863f5ae098F72046031be3A77beE11De860a03",
+      "UniswapV2Factory": "0x361234196DFafFd76bd4e6D00Ca2febA5fAaD19f",
+      "UniswapV2Router02": "0x8eDd9EB66bD3C5F0347b392473f1c895fF076AcF",
+      "HumanOS": "0x6Df5129261F090365D4F63Eead63eF4cc60222A6"
     }
   },
   "zircuitTestnet": {
-    "chainId": 48899,
-    "timestamp": "",
-    "deployer": "",
+    "chainId": 48898,
+    "timestamp": "2025-08-17T05:45:33.333Z",
+    "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
     "contracts": {
-      "MockUSDC": "",
-      "WETH": "",
-      "UniswapV2Factory": "",
-      "UniswapV2Router02": "",
-      "HumanOS": ""
+      "MockUSDC": "0xD0f402937681A03e5aB75cBF8533bF2074A8EeDB",
+      "WETH": "0x59863f5ae098F72046031be3A77beE11De860a03",
+      "UniswapV2Factory": "0x361234196DFafFd76bd4e6D00Ca2febA5fAaD19f",
+      "UniswapV2Router02": "0x8eDd9EB66bD3C5F0347b392473f1c895fF076AcF",
+      "HumanOS": "0x6Df5129261F090365D4F63Eead63eF4cc60222A6"
     }
   }
 }

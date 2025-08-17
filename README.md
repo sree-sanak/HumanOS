@@ -144,51 +144,6 @@ The core innovation is that **token supply = data scarcity**:
 - **AI classification** with 56-73% accuracy validated by academic research
 - **Challenge mechanism** allowing community to dispute low-quality submissions
 
-## 🦄 Uniswap Integration
-
-### Why Uniswap?
-
-Action tokens are standard ERC20 tokens tradeable on any DEX. Uniswap provides:
-
-- **Proven Infrastructure**: Battle-tested AMM with $100B+ trading volume
-- **Automated Price Discovery**: Market-driven valuation of training data
-- **Permissionless Liquidity**: Anyone can provide liquidity and earn fees
-- **Composability**: Action tokens integrate with broader DeFi ecosystem
-
-### Trading Strategy Examples
-
-#### 1. Action Type Arbitrage (Cross-Pool Trading)
-
-```solidity
-// Strategy: Identify undervalued action types
-// Alice notices BOTTLE_OPEN tokens trading below DOOR_HANDLE despite similar utility
-uniswapRouter.swapExactTokensForTokens(
-    1000 * 1e6, // Spend 1000 USDC
-    minTokensOut,
-    [USDC, BOTTLE_OPEN_TOKEN],
-    msg.sender,
-    deadline
-);
-
-// Result: Alice accumulates undervalued data tokens before companies discover them
-```
-
-#### 2. Supply Shock Trading (Burn Event Speculation)
-
-```solidity
-// Strategy: Accumulate tokens before expected company purchases
-// Tesla announces need for 10,000 bottle opening videos
-uniswapRouter.swapExactTokensForTokens(
-    500 * 1e18, // Buy 500 BOTTLE_OPEN tokens
-    minAmountOut,
-    [USDC, BOTTLE_OPEN_TOKEN],
-    msg.sender,
-    deadline
-);
-
-// When Tesla burns tokens for data access, remaining supply decreases dramatically
-```
-
 ## 💰 Economic Model
 
 ### For Video Contributors
@@ -211,22 +166,6 @@ uniswapRouter.swapExactTokensForTokens(
 - **Speculation** on future robotics company demand
 - **Liquidity provision** to earn trading fees from DEX activity
 - **Portfolio diversification** across different action categories
-
-## 📊 Key Metrics
-
-### Protocol Health
-
-- **Total Value Locked (TVL)**: Combined value of all staked USDC and token liquidity
-- **Action Coverage Ratio**: Number of different action types with active markets
-- **Token Distribution**: Spread of ownership across contributors vs traders
-- **Video Quality Score**: Percentage of submissions passing challenge period
-
-### Market Dynamics
-
-- **Action Token Prices**: Market valuation of different data types
-- **Liquidity Depth**: Available trading volume across all pools
-- **Burn Rate**: Rate at which companies access training data
-- **Arbitrage Opportunities**: Price differences between similar action types
 
 ## 🚀 Getting Started
 
@@ -274,6 +213,14 @@ npm run deploy:zircuit-testnet
 ```
 
 All tests should pass. For troubleshooting, ensure you are using Node.js 16+ and have properly configured network RPC endpoints.
+
+## 👥 Team
+
+**Sree** - 3x hackathon winner and full-stack indie-hacker with Bachelor's & Master's degrees in Computer Science, specializing in privacy-enhancing technologies (TEEs, ZK, Blockchain). Researcher at University College London DeFi research lab, building HumanOS with guidance from UCL professors. Previously founded and exited a tokenization infrastructure company that generated $30M in volume (December 2024). Recently entered robotics research collaborating with UCL's robotics lab.
+
+## 🔧 Building on Zircuit
+
+Our experience building on Zircuit was smooth overall. The network performance was fast and reliable for our smart contract deployments. However, we encountered some challenges with contract verification - the process was slow and somewhat difficult to navigate. Despite these verification issues, Zircuit's testnet provided a solid foundation for developing and testing HumanOS's tokenized data marketplace.
 
 ## 📜 License
 
