@@ -84,6 +84,7 @@ interface ContractContextType {
   refreshData: () => Promise<void>;
   refreshUserData: () => Promise<void>;
   forceRefreshActionTypes: () => Promise<void>;
+  clearCache: () => void;
   
   // Contract read functions
   getAllActionTypesFromContract: () => Promise<string[]>;
@@ -619,6 +620,11 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await loadActionTypes();
   }, [loadActionTypes]);
 
+  // Clear cache function
+  const clearCache = useCallback(() => {
+    cache.current.clear();
+  }, []);
+
   // Write contract functions
   const approveUSDCForActionType = async (usdcAmount: string) => {
     if (!isConnected || !usdcAddress || !humanOSAddress) {
@@ -936,6 +942,7 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     refreshData,
     refreshUserData,
     forceRefreshActionTypes,
+    clearCache,
     
     // Contract read functions
     getAllActionTypesFromContract,

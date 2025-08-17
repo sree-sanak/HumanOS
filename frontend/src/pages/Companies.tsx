@@ -53,6 +53,7 @@ const Companies = () => {
     refreshData,
     refreshUserData,
     forceRefreshActionTypes,
+    clearCache,
     getAllActionTypesFromContract,
     getActionTokenAddress,
     getLiquidityPoolAddress
@@ -61,6 +62,7 @@ const Companies = () => {
   // State for action types from contract
   const [contractActionTypes, setContractActionTypes] = useState<any[]>([]);
   const [isLoadingContract, setIsLoadingContract] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Memoize stable references for action types
   const stableActionTypes = useMemo(() => actionTypes, [actionTypes.length, actionTypes.map(at => at.name).join(',')]);
@@ -137,14 +139,33 @@ const Companies = () => {
 
   // Data refresh function
   const refreshAllData = useCallback(async () => {
+    if (isRefreshing) return; // Prevent multiple simultaneous refreshes
+    
+    setIsRefreshing(true);
     try {
+      // Clear cache to ensure fresh data
+      clearCache();
+      
+      // Refresh core contract data
       await refreshData();
+      
+      // Refresh user-specific data if connected
+      if (address) {
+        await refreshUserData();
+      }
+      
+      // Force refresh action types
       await forceRefreshActionTypes();
+      
+      // Fetch latest contract action types
       await fetchContractActionTypes();
+      
     } catch (error) {
       console.error('Error refreshing data:', error);
+    } finally {
+      setIsRefreshing(false);
     }
-  }, [refreshData, forceRefreshActionTypes, fetchContractActionTypes]);
+  }, [clearCache, refreshData, refreshUserData, forceRefreshActionTypes, fetchContractActionTypes, address, isRefreshing]);
 
   // Transform submissions to available videos format
   const availableVideos = useMemo(() => {
@@ -478,9 +499,9 @@ const Companies = () => {
                   variant="outline"
                   size="sm"
                   onClick={refreshAllData}
-                  disabled={isLoadingActionTypes || isLoadingSubmissions || isLoadingContract}
+                  disabled={isRefreshing || isLoadingActionTypes || isLoadingSubmissions || isLoadingContract}
                 >
-                  {(isLoadingActionTypes || isLoadingSubmissions || isLoadingContract) ? 'Refreshing...' : 'Refresh All'}
+                  {(isRefreshing || isLoadingActionTypes || isLoadingSubmissions || isLoadingContract) ? 'Refreshing...' : 'Refresh All'}
                 </Button>
               </CardTitle>
               <CardDescription>
