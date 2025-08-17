@@ -51,9 +51,18 @@ export class OpenRouterService {
     'anthropic/claude-3-haiku:beta', // Another fallback
     'meta-llama/llama-3.2-11b-vision-instruct:free' // Free fallback if available
   ];
+  private availableActionTypes: string[] = [];
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, availableActionTypes: string[] = []) {
     this.apiKey = apiKey;
+    this.availableActionTypes = availableActionTypes;
+  }
+
+  /**
+   * Update the available action types
+   */
+  setAvailableActionTypes(actionTypes: string[]): void {
+    this.availableActionTypes = actionTypes;
   }
 
   /**
@@ -161,20 +170,28 @@ export class OpenRouterService {
     text?: string;
     image_url?: { url: string };
   }> {
+    // Generate dynamic action list
+    const actionList = this.availableActionTypes.length > 0 
+      ? this.availableActionTypes.map((action, index) => `${index + 1}. ${action} - ${this.getActionDescription(action)}`).join('\n')
+      : 'No action types available - look for any recognizable human actions';
+
+    // Generate dynamic action options for JSON response
+    const actionOptions = this.availableActionTypes.length > 0
+      ? this.availableActionTypes.map(action => `"${action}"`).join('|')
+      : 'null';
+
     const content = [
       {
         type: 'text' as const,
         text: `Analyze these video frames. What action is the person performing?
 
 Actions to detect:
-1. cap_bottle - Putting a cap on a bottle
-2. uncap_pen - Removing a cap from a pen  
-3. use_mouse - Using a computer mouse
+${actionList}
 
 Look at the image(s) and identify what you see. What objects are present? What is the person doing with their hands?
 
 Respond with exactly this format:
-{"detectedAction": "cap_bottle"|"uncap_pen"|"use_mouse"|null, "confidence": 0.0-1.0, "reasoning": "what you see"}`
+{"detectedAction": ${actionOptions}|null, "confidence": 0.0-1.0, "reasoning": "what you see"}`
       }
     ];
 
@@ -189,6 +206,29 @@ Respond with exactly this format:
     });
 
     return content;
+  }
+
+  /**
+   * Get a description for an action type
+   */
+  private getActionDescription(action: string): string {
+    const descriptions: Record<string, string> = {
+      'cap_bottle': 'Putting a cap on a bottle',
+      'uncap_pen': 'Removing a cap from a pen',
+      'use_mouse': 'Using a computer mouse',
+      'flip_burgers': 'Flipping burgers on a grill or pan',
+      'bottle_opening': 'Opening a bottle',
+      'dancing': 'Dancing or rhythmic body movement',
+      'waving': 'Waving hand gesture',
+      'clapping': 'Clapping hands together',
+      'pointing': 'Pointing gesture',
+      'thumbs_up': 'Thumbs up gesture',
+      'peace_sign': 'Peace sign or V-sign gesture',
+      'salute': 'Military or formal salute',
+      'wave_goodbye': 'Waving goodbye gesture'
+    };
+    
+    return descriptions[action] || action.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
   }
 
   /**
@@ -210,39 +250,32 @@ Respond with exactly this format:
       // First check if response contains our action keywords in natural language
       const text = analysisText.toLowerCase();
       
-      // Method 1: Look for action mentions with bullet points or lists
-      if (text.includes('cap_bottle') || (text.includes('cap') && text.includes('bottle'))) {
-        // Extract confidence if mentioned
-        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
-        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+      // Method 1: Look for any available action type in the response
+      for (const actionType of this.availableActionTypes) {
+        if (text.includes(actionType.toLowerCase())) {
+          // Extract confidence if mentioned
+          const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
+          const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+          
+          return {
+            detectedAction: actionType,
+            confidence: Math.min(1, confidence),
+            reasoning: `Detected ${actionType} action from AI response`
+          };
+        }
         
-        return {
-          detectedAction: 'cap_bottle',
-          confidence: Math.min(1, confidence),
-          reasoning: 'Detected bottle capping action from AI response'
-        };
-      }
-      
-      if (text.includes('uncap_pen') || (text.includes('uncap') && text.includes('pen'))) {
-        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
-        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
-        
-        return {
-          detectedAction: 'uncap_pen',
-          confidence: Math.min(1, confidence),
-          reasoning: 'Detected pen uncapping action from AI response'
-        };
-      }
-      
-      if (text.includes('use_mouse') || (text.includes('mouse') && (text.includes('using') || text.includes('click')))) {
-        const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
-        const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
-        
-        return {
-          detectedAction: 'use_mouse',
-          confidence: Math.min(1, confidence),
-          reasoning: 'Detected mouse usage action from AI response'
-        };
+        // Also check for variations (replace underscores with spaces)
+        const actionVariation = actionType.replace(/_/g, ' ').toLowerCase();
+        if (text.includes(actionVariation)) {
+          const confidenceMatch = text.match(/confidence[:\s]+(?:level[:\s]+)?([0-9.]+)/i);
+          const confidence = confidenceMatch ? parseFloat(confidenceMatch[1]) : 0.8;
+          
+          return {
+            detectedAction: actionType,
+            confidence: Math.min(1, confidence),
+            reasoning: `Detected ${actionType} action from AI response (variation match)`
+          };
+        }
       }
       
       // Method 2: Try to extract JSON if present
@@ -250,11 +283,29 @@ Respond with exactly this format:
       if (jsonMatch) {
         try {
           const result = JSON.parse(jsonMatch[0]);
-          return {
-            detectedAction: result.detectedAction || null,
-            confidence: Math.max(0, Math.min(1, result.confidence || 0)),
-            reasoning: result.reasoning || 'Parsed from JSON response'
-          };
+          const detectedAction = result.detectedAction;
+          
+          // Validate that the detected action is in our available action types
+          if (detectedAction && this.availableActionTypes.includes(detectedAction)) {
+            return {
+              detectedAction,
+              confidence: Math.max(0, Math.min(1, result.confidence || 0)),
+              reasoning: result.reasoning || 'Parsed from JSON response'
+            };
+          } else if (detectedAction) {
+            // Action was detected but not in our available types
+            return {
+              detectedAction: null,
+              confidence: 0,
+              reasoning: `Detected action "${detectedAction}" is not in available action types`
+            };
+          } else {
+            return {
+              detectedAction: null,
+              confidence: Math.max(0, Math.min(1, result.confidence || 0)),
+              reasoning: result.reasoning || 'No action detected in JSON response'
+            };
+          }
         } catch (e) {
           // JSON parsing failed, continue to other methods
         }

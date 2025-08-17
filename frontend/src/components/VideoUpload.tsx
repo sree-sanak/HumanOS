@@ -132,7 +132,8 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       await actionClassifier.initialize();
       const result = await actionClassifier.classifyVideo(file, {
         numFrames: 3,
-        confidenceThreshold: 0.3
+        confidenceThreshold: 0.3,
+        availableActionTypes: availableActions.map(action => action.name)
       });
       
       if (result.detectedAction && ActionClassifier.hasActiveMarket(result.detectedAction, availableActions)) {

@@ -24,11 +24,12 @@ export interface ClassificationResult {
 export class ActionClassifier {
   private openRouterService: OpenRouterService | null = null;
   private isInitialized = false;
+  private availableActionTypes: string[] = [];
 
   /**
    * Initialize the OpenRouter API service
    */
-  async initialize(): Promise<void> {
+  async initialize(availableActionTypes: string[] = []): Promise<void> {
     if (this.isInitialized) return;
 
     try {
@@ -43,7 +44,8 @@ export class ActionClassifier {
         throw new Error('OpenRouter API key not found. Please set VITE_OPENROUTER_API_KEY environment variable');
       }
 
-      this.openRouterService = new OpenRouterService(apiKey);
+      this.availableActionTypes = availableActionTypes;
+      this.openRouterService = new OpenRouterService(apiKey, availableActionTypes);
       
       if (!this.openRouterService.isConfigured()) {
         throw new Error('OpenRouter service is not properly configured');
@@ -51,9 +53,20 @@ export class ActionClassifier {
       
       this.isInitialized = true;
       console.log('Action classifier initialized successfully with OpenRouter (paid Llama 3.2 11B Vision)');
+      console.log('Available action types:', availableActionTypes);
     } catch (error) {
       console.error('Failed to initialize action classifier:', error);
       throw new Error(error instanceof Error ? error.message : 'Failed to initialize OpenRouter service');
+    }
+  }
+
+  /**
+   * Update available action types
+   */
+  updateAvailableActionTypes(actionTypes: string[]): void {
+    this.availableActionTypes = actionTypes;
+    if (this.openRouterService) {
+      this.openRouterService.setAvailableActionTypes(actionTypes);
     }
   }
 
@@ -65,12 +78,18 @@ export class ActionClassifier {
     options: {
       numFrames?: number;
       confidenceThreshold?: number;
+      availableActionTypes?: string[];
     } = {}
   ): Promise<ClassificationResult> {
-    const { numFrames = 3, confidenceThreshold = 0.3 } = options;
+    const { numFrames = 3, confidenceThreshold = 0.3, availableActionTypes = [] } = options;
+
+    // Update action types if provided
+    if (availableActionTypes.length > 0) {
+      this.updateAvailableActionTypes(availableActionTypes);
+    }
 
     if (!this.isInitialized) {
-      await this.initialize();
+      await this.initialize(this.availableActionTypes);
     }
 
     if (!this.openRouterService) {
@@ -135,10 +154,20 @@ export class ActionClassifier {
     const displayNames: Record<string, string> = {
       'cap_bottle': 'Capping Bottle',
       'uncap_pen': 'Uncapping Pen',
-      'use_mouse': 'Using Mouse'
+      'use_mouse': 'Using Mouse',
+      'flip_burgers': 'Flipping Burgers',
+      'bottle_opening': 'Opening Bottle',
+      'dancing': 'Dancing',
+      'waving': 'Waving',
+      'clapping': 'Clapping',
+      'pointing': 'Pointing',
+      'thumbs_up': 'Thumbs Up',
+      'peace_sign': 'Peace Sign',
+      'salute': 'Saluting',
+      'wave_goodbye': 'Waving Goodbye'
     };
     
-    return displayNames[action] || action.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+    return displayNames[action] || action.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
   }
 }
 
