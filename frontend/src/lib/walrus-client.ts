@@ -98,19 +98,14 @@ class WalrusVideoClient {
       throw new Error('Wallet address required for upload tracking');
     }
 
-    const formData = new FormData();
     let fileName: string | undefined;
-
     if (input instanceof File) {
       fileName = input.name;
-      formData.append('file', input);
-    } else if (input instanceof Blob) {
-      formData.append('file', input, fileName || 'video.mp4');
     }
 
     const response = await fetch(`${this.publisher}/v1/blobs?epochs=${epochs}`, {
       method: 'PUT',
-      body: formData,
+      body: input,
     });
 
     if (!response.ok) {
