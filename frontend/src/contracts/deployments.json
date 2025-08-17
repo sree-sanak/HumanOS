@@ -25,14 +25,14 @@
   },
   "zircuitTestnet": {
     "chainId": 48898,
-    "timestamp": "2025-08-17T05:45:33.333Z",
+    "timestamp": "2025-08-17T08:52:15.545Z",
     "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
     "contracts": {
-      "MockUSDC": "0xD0f402937681A03e5aB75cBF8533bF2074A8EeDB",
-      "WETH": "0x59863f5ae098F72046031be3A77beE11De860a03",
-      "UniswapV2Factory": "0x361234196DFafFd76bd4e6D00Ca2febA5fAaD19f",
-      "UniswapV2Router02": "0x8eDd9EB66bD3C5F0347b392473f1c895fF076AcF",
-      "HumanOS": "0x6Df5129261F090365D4F63Eead63eF4cc60222A6"
+      "MockUSDC": "0xd71dAe4899fe667dbB18110Bb77C3cBE5C2FEff9",
+      "WETH": "0x5Cadc75fAE7e315CfF78e9afe153EbBfD6758436",
+      "UniswapV2Factory": "0x6DfA365E79Fd02ae66B1781AB251fb59658F1230",
+      "UniswapV2Router02": "0x8b4192E293a2376A307B16d17eCb0B3Ea33650Ad",
+      "HumanOS": "0x05E57fe276e721c95710f4DfcC0e6036bE4c0122"
     }
   }
 }
