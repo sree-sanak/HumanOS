@@ -20,7 +20,7 @@ import {
   X
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useHumanOS } from "@/hooks/useHumanOS";
+import { useContract } from "@/contexts/ContractContext";
 import { VideoUpload } from "@/components/VideoUpload";
 const Creators = () => {
   const { authenticated } = usePrivy();
@@ -33,21 +33,19 @@ const Creators = () => {
     usdcBalance,
     userSubmissions,
     userTokenBalances,
-    pendingWithdraw,
-    getTokenPrice,
     approveUSDCForVideo,
     submitVideo,
     claimToken,
-    challengeSubmission,
     sellTokensForActionType,
-    loadUserSubmissions,
-    loadActionTypes,
-    loadUserTokenBalances,
+    refreshData,
+    refreshUserData,
     isPending,
     isConfirming,
     isConfirmed,
-    error
-  } = useHumanOS();
+    error,
+    isInitializing,
+    loadingStage
+  } = useContract();
 
 
   // Calculate stats from real data
@@ -119,9 +117,8 @@ const Creators = () => {
     setVideoFile(null);
     setVideoHash("");
     // Refresh all relevant data after successful submission
-    loadUserSubmissions();
-    loadActionTypes(); 
-    loadUserTokenBalances();
+    refreshData();
+    refreshUserData();
   };
 
   const handleSubmitVideo = async () => {
@@ -147,6 +144,7 @@ const Creators = () => {
       </div>
     );
   }
+
 
   return (
     <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
@@ -351,12 +349,7 @@ const Creators = () => {
                             className="text-success border-success/30 hover:bg-success/10"
                           >
                             <DollarSign className="h-3 w-3 mr-1" />
-                            {isPending || isConfirming 
-                              ? 'Processing...' 
-                              : pendingWithdraw && pendingWithdraw.actionType === submission.actionType
-                                ? 'Complete Withdrawal' 
-                                : 'Cash Out'
-                            }
+                            {isPending || isConfirming ? 'Processing...' : 'Cash Out'}
                           </Button>
                         )}
                         

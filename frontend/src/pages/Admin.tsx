@@ -24,7 +24,7 @@ import {
   Clock
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useHumanOS } from "@/hooks/useHumanOS";
+import { useContract } from "@/contexts/ContractContext";
 import { formatUnits } from "viem";
 import { NetworkSwitcher } from "@/components/NetworkSwitcher";
 const Admin = () => {
@@ -44,7 +44,7 @@ const Admin = () => {
     withdrawProtocolFees,
     isPending,
     isConfirming
-  } = useHumanOS();
+  } = useContract();
 
   // Get pending approvals from contract data
   const pendingApprovals = allSubmissions

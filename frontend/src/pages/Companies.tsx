@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useAccount } from "wagmi";
-import { useHumanOS } from "@/hooks/useHumanOS";
+import { useContract } from "@/contexts/ContractContext";
 const Companies = () => {
   const { authenticated } = usePrivy();
   const { address } = useAccount();
@@ -45,34 +45,30 @@ const Companies = () => {
     usdcBalance,
     approveUSDCForActionType,
     requestNewActionType,
-    purchaseVideoAccess,
     isPending,
     isConfirming,
     isConfirmed,
     isLoadingActionTypes,
     isLoadingSubmissions,
-    loadActionTypes,
-    loadUserSubmissions,
-    loadAllSubmissions
-  } = useHumanOS();
+    refreshData,
+    refreshUserData,
+    forceRefreshActionTypes
+  } = useContract();
 
-  // Transform contract action types for company view - filter to only show user's own action types
+  // Memoize stable references for action types
+  const stableActionTypes = useMemo(() => actionTypes, [actionTypes.length, actionTypes.map(at => at.name).join(',')]);
+  const stableSubmissions = useMemo(() => allSubmissions, [allSubmissions.length]);
+
+  // Transform contract action types for company view - show all action types available for purchase
   const myActionTypes = useMemo(() => {
-    if (isLoadingActionTypes || !authenticated || !address) return [];
+    if (isLoadingActionTypes || !authenticated || stableActionTypes.length === 0) return [];
 
-    console.log('All action types:', actionTypes);
-    console.log('Current address:', address);
-
-    const filtered = actionTypes.filter(action => {
-      console.log(`Action ${action.name}: requester=${action.requester}, matches=${action.requester.toLowerCase() === address.toLowerCase()}`);
-      return action.requester.toLowerCase() === address.toLowerCase();
-    });
-
-    console.log('Filtered action types for user:', filtered);
+    // Show all action types, not just user's own - companies can purchase from any campaign
+    const filtered = stableActionTypes;
 
     return filtered.map(action => {
       // Count actual available videos for this action type
-      const videosForAction = allSubmissions.filter(submission =>
+      const videosForAction = stableSubmissions.filter(submission =>
         submission.actionType === action.name &&
         submission.tokenMinted &&
         !submission.challenged
@@ -87,22 +83,20 @@ const Companies = () => {
                videosForAction < 3 ? "low_supply" : "active"
       };
     });
-  }, [actionTypes, authenticated, address, isLoadingActionTypes, allSubmissions]);
+  }, [stableActionTypes, authenticated, address, isLoadingActionTypes, stableSubmissions]);
 
   // Comprehensive data refresh function
   const refreshAllData = useCallback(async () => {
-    console.log('🔄 Refreshing all Companies page data...');
     try {
-      await Promise.all([
-        loadActionTypes(),
-        loadUserSubmissions(),
-        loadAllSubmissions()
-      ]);
-      console.log('✅ Companies page data refresh completed');
+      await refreshData();
+      // Force refresh action types to discover any without submissions
+      if (actionTypes.length < 3) {
+        await forceRefreshActionTypes();
+      }
     } catch (error) {
-      console.error('❌ Error refreshing Companies page data:', error);
+      console.error('Error refreshing Companies page data:', error);
     }
-  }, [loadActionTypes, loadUserSubmissions, loadAllSubmissions]);
+  }, [refreshData, forceRefreshActionTypes, actionTypes.length]);
 
   // Transform submissions to available videos format
   const availableVideos = useMemo(() => {
@@ -135,10 +129,30 @@ const Companies = () => {
   }, [myActionTypes]);
 
   const stats = [
-    { label: "Active Campaigns", value: myActionTypes.length.toString(), icon: Video, color: "text-primary" },
-    { label: "Total Invested", value: `$${totalInvested.toLocaleString()}`, icon: DollarSign, color: "text-success" },
-    { label: "Videos Available", value: availableVideos.length.toString(), icon: ShoppingCart, color: "text-accent" },
-    { label: "Account Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
+    { 
+      label: "Active Campaigns", 
+      value: isLoadingActionTypes ? "..." : myActionTypes.length.toString(), 
+      icon: Video, 
+      color: "text-primary" 
+    },
+    { 
+      label: "Total Invested", 
+      value: isLoadingActionTypes ? "..." : `$${totalInvested.toLocaleString()}`, 
+      icon: DollarSign, 
+      color: "text-success" 
+    },
+    { 
+      label: "Videos Available", 
+      value: isLoadingSubmissions ? "..." : availableVideos.length.toString(), 
+      icon: ShoppingCart, 
+      color: "text-accent" 
+    },
+    { 
+      label: "Account Balance", 
+      value: `$${usdcBalance || '0'}`, 
+      icon: Wallet, 
+      color: "text-success" 
+    }
   ];
 
   const handleCreateActionType = async () => {
@@ -180,8 +194,9 @@ const Companies = () => {
 
   const handlePurchaseAccess = async (actionType: string) => {
     if (!purchaseAmount) return;
-    const numVideos = 1; // For now, purchasing 1 video worth of access
-    await purchaseVideoAccess(actionType, numVideos, purchaseAmount);
+    // Note: purchaseVideoAccess function will need to be implemented in ContractContext
+    console.log('Video purchase requested:', { actionType, purchaseAmount });
+    // TODO: Implement purchaseVideoAccess in ContractContext
   };
 
   // Refresh data after video purchase transactions
@@ -358,7 +373,7 @@ const Companies = () => {
                 <Label htmlFor="action-name">Action Type Name</Label>
                 <Input
                   id="action-name"
-                  placeholder="e.g., dancing, waving, product_demo"
+                  placeholder="e.g., product_demo, user_interaction, custom_action"
                   value={newActionType}
                   onChange={(e) => setNewActionType(e.target.value)}
                 />
@@ -404,7 +419,7 @@ const Companies = () => {
               <CardTitle className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-5 w-5" />
-                  My Campaigns
+                  Available Campaigns
                 </div>
                 <Button
                   variant="outline"
@@ -416,7 +431,7 @@ const Companies = () => {
                 </Button>
               </CardTitle>
               <CardDescription>
-                Manage your active video campaigns and their performance
+                Browse all available video campaigns and purchase access to content
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -429,8 +444,8 @@ const Companies = () => {
                 ) : myActionTypes.length === 0 ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>No campaigns created yet.</p>
-                    <p className="text-sm">Create your first campaign to get started.</p>
+                    <p>No campaigns available yet.</p>
+                    <p className="text-sm">Create the first campaign to get started.</p>
                   </div>
                 ) : (
                   myActionTypes.map((action, index) => (

@@ -45,10 +45,23 @@ export const zircuitTestnet = {
   },
 } as const;
 
-export const SUPPORTED_NETWORKS = [hardhat, hederaTestnet, zircuitTestnet];
+// Custom hardhat configuration with correct RPC URL for port 8080
+const customHardhat = {
+  ...hardhat,
+  rpcUrls: {
+    default: {
+      http: ['http://localhost:8080'],
+    },
+    public: {
+      http: ['http://localhost:8080'],
+    },
+  },
+} as const;
+
+export const SUPPORTED_NETWORKS = [customHardhat, hederaTestnet, zircuitTestnet];
 
 export const NETWORK_CONFIG = {
-  [hardhat.id]: { name: 'Hardhat (Localhost)', chain: hardhat, key: 'localhost' },
+  [customHardhat.id]: { name: 'Hardhat (Localhost)', chain: customHardhat, key: 'localhost' },
   [hederaTestnet.id]: { name: 'Hedera Testnet', chain: hederaTestnet, key: 'hederaTestnet' },
   [zircuitTestnet.id]: { name: 'Zircuit Testnet', chain: zircuitTestnet, key: 'zircuitTestnet' },
 } as const;
