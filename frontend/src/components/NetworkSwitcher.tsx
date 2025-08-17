@@ -42,8 +42,8 @@ export const NetworkSwitcher = () => {
             variant="outline" 
             className={`ml-2 ${
               currentNetwork?.id === 31337 ? 'border-yellow-500 text-yellow-500' :
-              currentNetwork?.id === 84532 ? 'border-blue-500 text-blue-500' :
-              currentNetwork?.id === 545 ? 'border-green-500 text-green-500' :
+              currentNetwork?.id === 296 ? 'border-green-500 text-green-500' :
+              currentNetwork?.id === 48899 ? 'border-purple-500 text-purple-500' :
               'border-gray-500 text-gray-500'
             }`}
           >

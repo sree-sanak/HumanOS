@@ -8,8 +8,8 @@
     "test": "hardhat test",
     "deploy": "npx hardhat run scripts/deploy.ts",
     "deploy:local": "npx hardhat run scripts/deploy.ts --network localhost",
-    "deploy:base-sepolia": "npx hardhat run scripts/deploy.ts --network baseSepolia",
-    "deploy:flow-testnet": "npx hardhat run scripts/deploy.ts --network flowTestnet",
+    "deploy:hedera-testnet": "npx hardhat run scripts/deploy.ts --network hederaTestnet",
+    "deploy:zircuit-testnet": "npx hardhat run scripts/deploy.ts --network zircuitTestnet",
     "node": "hardhat node",
     "clean": "hardhat clean"
   },

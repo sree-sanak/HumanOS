@@ -282,15 +282,6 @@ async function main() {
   console.log(`  • Videos will be claimable after 24-hour challenge period`);
   console.log(`  • Action type "${actionTypes[2].name}" has no submissions (available for creators)`);
 
-  // Show verification commands for testnet
-  if (networkName === "baseSepolia") {
-    console.log("\n🔍 Verify contracts with:");
-    console.log(`npx hardhat verify --network baseSepolia ${mockUSDCAddress}`);
-    console.log(`npx hardhat verify --network baseSepolia ${wethAddress}`);
-    console.log(`npx hardhat verify --network baseSepolia ${factoryAddress} "${deployer.address}"`);
-    console.log(`npx hardhat verify --network baseSepolia ${routerAddress} "${factoryAddress}" "${wethAddress}"`);
-    console.log(`npx hardhat verify --network baseSepolia ${humanOSAddress} "${factoryAddress}" "${routerAddress}" "${mockUSDCAddress}"`);
-  }
 }
 
 main()

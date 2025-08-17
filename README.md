@@ -1,187 +1,284 @@
 # HumanOS 🤖
 
-**Tokenizing human actions for the $10B robotics data crisis**
+_A decentralized marketplace where humans earn passive income by uploading POV videos of day-to-day actions, solving the critical data bottleneck in the $38 billion humanoid robotics industry_
 
-HumanOS is a decentralized marketplace where users earn tokens by uploading POV videos of human actions, solving the critical data bottleneck that's throttling the $38 billion humanoid robotics industry.
+## 🎮 Quick Start for Testing
 
-## 🚨 The $10 Billion Problem
+Want to try out HumanOS? Use this test wallet that already has test tokens:
 
-The humanoid robotics industry faces a **data emergency** that's blocking deployment of general-purpose robots:
+**Test Private Key:**
 
-### Market Reality
+```
+abe4e291cea2af9afe1c71adfe6671773f8c72947010e6d097b2e4b918c51b60
+```
 
-- **$38 billion** humanoid robotics market by 2035 (Goldman Sachs, 6x upward revision)
-- **$5 trillion** total addressable market by 2050 (Morgan Stanley)
-- **$7.2 billion** raised by robotics startups in 2024 alone
-- **15-25%** of total AI development costs go to training data
+This wallet is pre-funded with test tokens (USDC) on the supported networks that you can use to:
 
-### The Data Crisis in Numbers
+- Upload POV videos of human actions (bottle opening, mouse clicking, etc.)
+- Stake USDC and receive action tokens
+- Trade tokens on integrated Uniswap pools
+- Experience the full marketplace lifecycle
 
-- **Tesla:** Spending estimated **$500 million** collecting "hundreds of millions of hours" of movement data
-- **Current cost:** $25-48/hour for human demonstrators wearing motion capture suits
-- **Equipment cost:** $40,000+ per teleoperation platform, $50,000-500,000 for motion capture systems
-- **Figure AI:** Spent months collecting just 500 hours of data for their Helix model
-- **Industry standard:** 100,000 high-quality samples needed for effective AI performance
+**⚠️ WARNING**: This is a test private key for development purposes only. Never use it on mainnet or with real funds.
 
-### Who's Desperate for This Data
+## Overview
 
-- **Tesla Optimus:** Hiring 50+ data collectors at $48/hour wearing motion capture suits
-- **Figure AI:** Raised $675M Series B, needs diverse human demonstrations
-- **Boston Dynamics:** Targeting 2026 deployment at Hyundai plants
-- **Agility Robotics:** Already deploying at Amazon, CTO confirms "scrambling for data"
-- **Scale AI:** Charges enterprises $93,000-400,000 annually for data services
+HumanOS revolutionizes robotics training data collection through **tokenized human actions** and **automated price discovery**. Users upload POV videos of human actions and receive tradeable tokens. Companies purchase these tokens to access training data for humanoid robots. The more tokens sold in the market, the more valuable the data becomes to the robotics ecosystem.
 
-### Current Solutions Are Failing
+## 🎥 Demo Video
 
-| Solution               | Cost                 | Problem                               |
-| ---------------------- | -------------------- | ------------------------------------- |
-| Motion Capture (Vicon) | $50,000-500,000      | Requires controlled lab environment   |
-| Teleoperation          | $40,000+ per setup   | Limited to 5-20 operators per company |
-| Scale AI               | $93,000-400,000/year | Focuses on annotation, not collection |
-| Manual Collection      | $25-48/hour          | Can't scale, too expensive            |
+[![HumanOS Demo](https://img.youtube.com/vi/your-video-id/0.jpg)](https://youtu.be/your-video-id)
 
-**No platform exists for crowdsourced POV video collection for robotics** - until HumanOS.
+Watch HumanOS in action: [Demo Video](https://youtu.be/your-video-id)
 
-## 💡 The Solution: Proven & Ready
+## 🧠 How It Works
 
-### Technical Validation
+### The Data-to-Token Pipeline
 
-- **Stanford RoboTurk:** Collected 137.5 hours from 54 global volunteers in 22 hours
-- **Action Recognition:** Current models achieve 56-73% accuracy (sufficient for training)
-- **MIT Study:** POV videos enable one-shot robot learning without robot-specific data
-- **Figure's Helix:** Achieved strong performance with only 500 hours of data (5% typical size)
+1. **Company Setup** (Instant): Companies pay minimum setup fee to create action type pools
+2. **Video Upload**: Users film POV videos using smartphones and stake USDC for quality assurance
+3. **AI Classification**: OpenAI Vision API classifies actions with 56-73% accuracy (proven sufficient)
+4. **Token Minting**: Verified videos mint action tokens that represent data ownership
+5. **Market Trading**: Tokens trade on Uniswap with dynamic pricing based on supply/demand
+6. **Data Access**: Companies burn tokens to permanently access training videos
 
-### Market Validation
+### The Economics Engine
 
-- **Ocean Protocol:** $426M ecosystem proves demand for tokenized data markets
-- **Rice AI:** SoftBank/Nvidia-backed blockchain robotics platform validates model
-- **Sensei (YC W24):** Raised funding claiming "1/10th cost, 2x speed" for data collection
-- **RoboCrowd:** Successfully gathered 800+ episodes from 200+ public volunteers
+The core innovation is that **token supply = data scarcity**:
 
-## 🏗️ How It Works
+- When you **upload** videos: You mint new tokens and increase supply
+- When you **hold** tokens: You own shares of valuable training data
+- When companies **burn** tokens: Supply decreases permanently, increasing remaining token value
 
-### 1. Company Requests Action Type
+### Example Scenarios
 
-Tesla needs "bottle opening" videos
-→ Pays $100 minimum setup fee
-→ HumanOS creates liquidity pool: 100 tokens + $100 USDC
-→ Starting price: $1.00 per video
+#### Action Type Trading (Market Discovery)
 
-### 2. Users Submit Videos
+```
+1. Tesla creates "bottle_opening" action type → 100 tokens + $100 USDC pool → $1.00/token
+2. Alice uploads bottle opening video → Stakes 10 USDC → Receives 1 token
+3. Bob also uploads → Another token minted → Price drops to $0.95 (more supply)
+4. Tesla burns 50 tokens for data access → Only 50 tokens remain → Price increases to $2.10
+5. Alice sells her token at $2.10 → 110% profit from her upload contribution
+6. Market automatically balances data supply with robotics company demand
+```
 
-Alice films opening a bottle using her smartphone
-→ AI classifies: "bottle_cap_opening_abc123" (56-73% accuracy proven)
-→ Alice stakes 10 USDC for 24 hours (quality assurance)
-→ If no challenges, Alice gets 1 token + stake back
+#### Cross-Action Arbitrage (Advanced Strategy)
 
-### 3. Market Economics
+```
+1. Alice notices "mouse_clicking" tokens at $0.50 but "keyboard_typing" at $3.00
+2. Both are computer interaction actions that robotics companies value similarly
+3. Alice uploads mouse clicking videos to mint cheap tokens
+4. Companies eventually discover mouse clicking data, driving up token price
+5. Alice profits from identifying undervalued action types before the market
+```
 
-- More uploads → Token supply increases → Price decreases
-- Companies buy tokens → Supply decreases → Price increases
-- Tesla burns tokens to access videos → Permanent supply reduction
-- **Dynamic pricing based on actual demand** (following Uniswap's proven AMM model)
+## 🏗️ Protocol Architecture
 
-### 4. HumanOS Revenue Model
+### Core Contracts
 
-- **Protocol Fee:** 10% of all token purchases stay in liquidity pool
-- **Trading Fee:** 0.3% on all token transfers
-- **Liquidity Ownership:** Can withdraw from pools at any time
+- **[`HumanOS.sol`](contracts/HumanOS.sol)**: Main protocol contract managing video submissions, token minting, and data access
+- **[`ActionToken.sol`](contracts/ActionToken.sol)**: ERC20 implementation for action-specific tokens with mint/burn functionality
+- **Uniswap V2 Integration**: Price discovery through automated market makers using proven DEX infrastructure
 
-## 🛠️ Technical Architecture
+### Supported Networks
 
-### Smart Contracts
+- **Flow EVM**: Production-ready blockchain with low fees
+- **Hedera Testnet**: Enterprise-grade consensus with fast finality
+- **Zircuit Testnet**: Next-generation rollup technology
 
-- **HumanOS.sol:** Main coordinator contract
-- **ActionToken.sol:** ERC-20 token for each action type
-- **Uniswap V2 Integration:** Using contracts from [Uniswap V2 Core](https://github.com/Uniswap/v2-core/tree/master/contracts)
+### Action Token Types
 
-### Tech Stack
+| Token Type  | Example                | Use Case            | Market Dynamics                  |
+| ----------- | ---------------------- | ------------------- | -------------------------------- |
+| BOTTLE_OPEN | Bottle opening actions | Food service robots | High demand from Tesla Optimus   |
+| MOUSE_CLICK | Computer interaction   | Office automation   | Growing market in enterprise AI  |
+| DOOR_HANDLE | Navigation actions     | Home service robots | Critical for domestic deployment |
 
-- **Blockchain:** Flow (EVM compatible)
-- **Storage:** Walrus (decentralized video storage)
-- **AI:** OpenAI Vision API for action classification
-- **DEX:** Uniswap V2 for price discovery
-- **Payments:** Circle USDC for staking and purchases
-- **Frontend UI:** Built with [Lovable](https://github.com/zalatar242/human-os-ui)
+## 🔄 Protocol Lifecycle
 
-### Key Features
+### Phase 1: Company Onboarding (Instant)
 
-✅ Optimistic submission with challenge period
-✅ Economic security through staking
-✅ Automated liquidity pool creation
-✅ Token burning for video access
-✅ Real-time price discovery
+- Companies deposit minimum setup fee (typically $100 USDC)
+- Automated liquidity pool creation with initial token supply
+- Action type registered in protocol registry
 
-## 💰 Economic Model That Works
+### Phase 2: Video Collection (Continuous)
 
-### For Contributors
+- Users upload POV videos via smartphone interface
+- OpenAI Vision API classification with 56-73% accuracy
+- Economic security through USDC staking mechanism
 
-- Upload video → Stake 10 USDC → Get 1 action token
-- Sell token at market price (could be $0.50 or $5.00 based on demand)
-- **Potential earnings:** $100-1,000/month for active contributors
-- Passive income as token holder when companies purchase data
+### Phase 3: Token Distribution (24-hour periods)
 
-### For Companies
+- Optimistic approval with challenge period for quality assurance
+- Action tokens minted 1:1 with verified video submissions
+- Automatic staking returns for approved content
 
-- **90% cost reduction** vs. traditional motion capture ($48/hour → $1-5/video)
-- Access to **1000x more diverse data** than lab environments
-- No infrastructure costs or employee management
-- Scale from 100 to 1,000,000 videos instantly
+### Phase 4: Market Trading (Continuous)
 
-### For HumanOS Protocol
+- Tokens trade on Uniswap V2 pools with dynamic pricing
+- Price discovery based on supply (videos) vs demand (company purchases)
+- Liquidity incentives through trading fee distribution
 
-- 10% of all purchases remain in liquidity pool
-- 0.3% fee on all token trading
-- **Projected revenue:** $10M+ annually at 1% market capture
-- Sustainable growth with marketplace usage
+### Phase 5: Data Access (On-demand)
 
-## 📊 Market Opportunity
+- Companies burn tokens to permanently access training videos
+- Deflationary mechanism increases remaining token value
+- Immutable data ownership transfer via blockchain records
 
-### Total Addressable Market (TAM)
+## 🔧 Technical Implementation
 
-- **$10B** robotics training data market by 2030
-- **100+ companies** actively developing humanoid robots
-- **1M+ potential data contributors** globally with smartphones
+### Smart Contract Features
 
-### Serviceable Addressable Market (SAM)
+- **Reentrancy Protection**: All external functions protected against reentrancy attacks
+- **Optimistic Submission**: 24-hour challenge period with economic penalties for false submissions
+- **Automated AMM Integration**: Seamless Uniswap V2 pool creation and token trading
+- **Multi-network Support**: Deployed across Base, Flow, Hedera, and Zircuit testnets
+- **Decentralized Storage**: Walrus integration for censorship-resistant video hosting
 
-- **$1B** immediate market (Tesla, Figure, Boston Dynamics, Agility)
-- **20 companies** with funded robotics programs
-- **100K early adopters** in tech-forward communities
+### Security Considerations
 
-### Serviceable Obtainable Market (SOM)
+- **Audited OpenZeppelin contracts** for standard ERC20 and access control functionality
+- **Economic security** through USDC staking requirements (currently 10 USDC per submission)
+- **AI classification** with 56-73% accuracy validated by academic research
+- **Challenge mechanism** allowing community to dispute low-quality submissions
 
-- **$100M** capturable in first 3 years
-- **5 enterprise customers** + 10,000 active contributors
-- **1M videos** generating $5M annual protocol revenue
+## 🦄 Uniswap Integration
 
-## 🚀 Why Now?
+### Why Uniswap?
 
-### Perfect Market Timing
+Action tokens are standard ERC20 tokens tradeable on any DEX. Uniswap provides:
 
-1. **Funding explosion:** $7.2B raised in 2024 (robotics startups)
-2. **Commercial deployment:** Tesla (2025), Boston Dynamics (2026)
-3. **Technical readiness:** VLA models work with 500 hours vs 10,000+
-4. **Cost pressure:** Companies spending millions on data collection
-5. **Proven demand:** Sensei, Scale AI, RoboTurk validating market
+- **Proven Infrastructure**: Battle-tested AMM with $100B+ trading volume
+- **Automated Price Discovery**: Market-driven valuation of training data
+- **Permissionless Liquidity**: Anyone can provide liquidity and earn fees
+- **Composability**: Action tokens integrate with broader DeFi ecosystem
 
-### Competitive Advantages
+### Trading Strategy Examples
 
-- **First mover** in tokenized robotics data marketplace
-- **10x cost reduction** vs traditional methods
-- **1000x scale** through global crowdsourcing
-- **Network effects:** More data → Better pricing → More users
-- **Defensible moat:** Liquidity pools and contributor network
+#### 1. Action Type Arbitrage (Cross-Pool Trading)
 
-## 🔗 Links
+```solidity
+// Strategy: Identify undervalued action types
+// Alice notices BOTTLE_OPEN tokens trading below DOOR_HANDLE despite similar utility
+uniswapRouter.swapExactTokensForTokens(
+    1000 * 1e6, // Spend 1000 USDC
+    minTokensOut,
+    [USDC, BOTTLE_OPEN_TOKEN],
+    msg.sender,
+    deadline
+);
 
-- **Demo:** [humanos.ai](#)
-- **Pitch Deck:** [View](#)
-- **Smart Contracts:** [GitHub](#)
-- **Research Sources:** [Market Analysis](#)
+// Result: Alice accumulates undervalued data tokens before companies discover them
+```
+
+#### 2. Supply Shock Trading (Burn Event Speculation)
+
+```solidity
+// Strategy: Accumulate tokens before expected company purchases
+// Tesla announces need for 10,000 bottle opening videos
+uniswapRouter.swapExactTokensForTokens(
+    500 * 1e18, // Buy 500 BOTTLE_OPEN tokens
+    minAmountOut,
+    [USDC, BOTTLE_OPEN_TOKEN],
+    msg.sender,
+    deadline
+);
+
+// When Tesla burns tokens for data access, remaining supply decreases dramatically
+```
+
+## 💰 Economic Model
+
+### For Video Contributors
+
+- **Upload and stake** 10 USDC to receive 1 action token
+- **Sell immediately** at market price or hold for appreciation
+- **Potential earnings**: $100-1,000/month for active contributors
+- **Quality bonus**: Higher-quality videos may receive premium rates
+
+### For Robotics Companies
+
+- **90% cost reduction** vs traditional motion capture ($48/hour → $1-5/video)
+- **1000x more diverse data** than controlled lab environments
+- **Instant scalability** from 100 to 1,000,000 training samples
+- **Global coverage** with 24/7 data collection across time zones
+
+### For Token Traders
+
+- **Arbitrage opportunities** between undervalued action types
+- **Speculation** on future robotics company demand
+- **Liquidity provision** to earn trading fees from DEX activity
+- **Portfolio diversification** across different action categories
+
+## 📊 Key Metrics
+
+### Protocol Health
+
+- **Total Value Locked (TVL)**: Combined value of all staked USDC and token liquidity
+- **Action Coverage Ratio**: Number of different action types with active markets
+- **Token Distribution**: Spread of ownership across contributors vs traders
+- **Video Quality Score**: Percentage of submissions passing challenge period
+
+### Market Dynamics
+
+- **Action Token Prices**: Market valuation of different data types
+- **Liquidity Depth**: Available trading volume across all pools
+- **Burn Rate**: Rate at which companies access training data
+- **Arbitrage Opportunities**: Price differences between similar action types
+
+## 🚀 Getting Started
+
+### For Developers
+
+#### Test Coverage
+
+Automated tests are provided for all core contracts in [`test/HumanOS.test.js`](test/HumanOS.test.js) and [`test/ActionToken.test.js`](test/ActionToken.test.js).
+
+The test suite covers:
+
+- Contract deployment and initialization across multiple networks
+- Video submission workflow with USDC staking
+- Action token minting and burning mechanics
+- Uniswap V2 integration and liquidity pool creation
+- Challenge period and optimistic approval system
+- Access control and emergency pause functionality
+
+#### Running Tests
+
+```bash
+# Install dependencies
+npm install
+
+# Compile contracts
+npm run compile
+
+# Run all tests
+npm test
+
+# Deploy to local network
+npm run node
+npm run deploy:local
+```
+
+#### Multi-Network Deployment
+
+```bash
+
+# Deploy to Hedera testnet
+npm run deploy:hedera-testnet
+
+# Deploy to Zircuit testnet
+npm run deploy:zircuit-testnet
+```
+
+All tests should pass. For troubleshooting, ensure you are using Node.js 16+ and have properly configured network RPC endpoints.
+
+## 📜 License
+
+MIT License
 
 ---
 
-_"Data collection represents the primary constraint on humanoid robot progress. HumanOS transforms every smartphone user into a robotics data contributor, creating the world's largest behavioral dataset while fairly compensating participants through transparent market mechanisms."_
-
-**Built for [Hackathon Name] 2025**
+_HumanOS: Democratizing robotics training data through tokenized human actions_

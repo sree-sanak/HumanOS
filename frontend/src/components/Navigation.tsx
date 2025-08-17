@@ -8,7 +8,7 @@ import { Users, Building2, Shield } from "lucide-react";
 export const Navigation: React.FC = () => {
   const location = useLocation();
   const isHomePage = location.pathname === "/";
-  
+
   const navItems = [
     { to: "/creators", label: "Creators", icon: Users },
     { to: "/companies", label: "Companies", icon: Building2 },
@@ -18,8 +18,8 @@ export const Navigation: React.FC = () => {
   return (
     <nav className={cn(
       "fixed top-0 left-0 right-0 z-50",
-      isHomePage 
-        ? "bg-background/80 backdrop-blur-md border-b" 
+      isHomePage
+        ? "bg-background/80 backdrop-blur-md border-b"
         : "glass border-b border-border/30 backdrop-blur-lg"
     )}>
       <div className="container mx-auto px-6 py-4">
@@ -57,7 +57,7 @@ export const Navigation: React.FC = () => {
 
           {/* Right side - Network Switcher and Auth */}
           <div className="flex items-center gap-4">
-            <NetworkSwitcher />
+            {/* <NetworkSwitcher /> */}
             <AuthButton />
           </div>
         </div>

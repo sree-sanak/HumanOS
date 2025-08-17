@@ -32,22 +32,18 @@ module.exports = {
       url: "http://127.0.0.1:8545",
       chainId: 31337
     },
-    flowTestnet: {
-      url: "https://testnet.evm.nodes.onflow.org",
+    hederaTestnet: {
+      url: "https://testnet.hashio.io/api",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-      chainId: 545,
+      chainId: 296,
+      gasPrice: 50000000000, // 50 gwei
     },
-    baseSepolia: {
-      url: "https://sepolia.base.org",
+    zircuitTestnet: {
+      url: "https://zircuit1-testnet.p2pify.com",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-      chainId: 84532,
+      chainId: 48899,
       gasPrice: 1000000000, // 1 gwei
     },
-    baseMainnet: {
-      url: "https://mainnet.base.org",
-      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-      chainId: 8453,
-    }
   },
   paths: {
     sources: "./contracts",
