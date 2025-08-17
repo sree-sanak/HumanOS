@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload, Video, CheckCircle, X, Brain, Zap } from 'lucide-react';
+import { Upload, CheckCircle, X, Brain, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { actionClassifier, ActionClassifier } from '@/services/actionClassifier';
 import { WalrusVideoClient } from '@/lib/walrus-client';
@@ -169,7 +169,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     }, 200);
 
     try {
-      toast.info('📤 Uploading to Walrus decentralized storage...');
+      toast.info('📤 Uploading to cloud storage...');
       
       const response = await walrusClient.upload(file, {
         epochs: 5, // Store for 5 epochs
@@ -214,14 +214,14 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
         setVideoHash(hash);
         onVideoUploaded(hash, selectedAction);
         setCurrentStep('approve');
-        toast.success(`✅ Video uploaded to Walrus! Proceeding to approval...`);
+        toast.success(`✅ Video uploaded! Processing security deposit...`);
         
-        // Automatically proceed to approve USDC
+        // Automatically proceed to approve deposit
         if (approveUSDCForVideo) {
           await approveUSDCForVideo();
         }
       } catch (error) {
-        const errorMessage = 'Failed to upload video to Walrus';
+        const errorMessage = 'Failed to upload video';
         setUploadError(errorMessage);
         toast.error(errorMessage);
         console.error('Upload error:', error);
@@ -234,7 +234,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
   const handleRemoveFile = () => {
     // If video was uploaded but not submitted, warn user about orphaned blob
     if (videoHash && currentStep !== 'upload') {
-      toast.warning('⚠️ Video uploaded but not submitted. Blob will remain in Walrus storage.');
+      toast.warning('⚠️ Video uploaded but not submitted.');
     }
     
     resetComponent();
@@ -249,7 +249,12 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       
       if (currentStep === 'approve') {
         setCurrentStep('submit');
-        toast.success('✅ Deposit approved! Click to submit video...');
+        toast.success('✅ Security deposit approved! Submitting video...');
+        
+        // Automatically submit the video
+        if (submitVideo && videoHash && selectedAction) {
+          submitVideo(selectedAction, videoHash);
+        }
         
       } else if (currentStep === 'submit') {
         toast.success('🎉 Video submitted successfully!');
@@ -369,7 +374,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
                     AI could not detect a supported action. Please select manually.
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    ⚠️ Warning: If you upload a video that doesn't clearly show the selected action, your submission may be denied and you could lose your deposit.
+                    ⚠️ Warning: If you upload a video that doesn't clearly show the selected action, your submission may be denied and you could lose your security deposit.
                   </p>
                 </div>
               </div>
@@ -442,13 +447,13 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
                 </span>
               </div>
               <div className="text-xs text-muted-foreground">
-                <p>Blob ID: <code className="bg-muted/20 px-1 rounded">{videoHash}</code></p>
-                <p className="mt-1">✨ Your video is now stored on decentralized storage and can be viewed by others!</p>
+                <p>Video ID: <code className="bg-muted/20 px-1 rounded">{videoHash}</code></p>
+                <p className="mt-1">✨ Your video has been successfully uploaded!</p>
               </div>
             </div>
           )}
 
-          {/* Upload/Submit Button */}
+          {/* Single Upload Button */}
           {currentStep === 'upload' && (
             <Button
               onClick={handleUpload}
@@ -457,27 +462,8 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
               variant="glow"
             >
               {isUploading || isPending || isSubmitting 
-                ? 'Uploading & Approving Deposit...'
-                : 'Upload & Approve Deposit'
-              }
-            </Button>
-          )}
-
-          {/* Submit Video Button (Step 2) */}
-          {currentStep === 'submit' && (
-            <Button
-              onClick={() => {
-                if (submitVideo && videoHash && selectedAction) {
-                  submitVideo(selectedAction, videoHash);
-                }
-              }}
-              disabled={isPending || isSubmitting}
-              className="w-full"
-              variant="glow"
-            >
-              {isPending || isSubmitting 
-                ? 'Submitting Video...'
-                : 'Submit Video'
+                ? 'Uploading video and processing...'
+                : 'Upload Video & Submit'
               }
             </Button>
           )}

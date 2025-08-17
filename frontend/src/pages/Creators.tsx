@@ -140,7 +140,7 @@ const Creators = () => {
             <Wallet className="h-12 w-12 mx-auto mb-4 text-primary" />
             <h2 className="text-2xl font-bold mb-2">Connect Your Account</h2>
             <p className="text-muted-foreground mb-4">
-              Please connect your account to start earning money by creating videos
+              Please sign in to start earning money by creating videos
             </p>
           </div>
         </div>
@@ -190,7 +190,7 @@ const Creators = () => {
                 Submit Video
               </CardTitle>
               <CardDescription>
-                Upload your action video and submit for verification to earn money
+                Upload your action video to earn money
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -296,8 +296,8 @@ const Creators = () => {
                 <TableHead>Status</TableHead>
                 <TableHead>Submit Time</TableHead>
                 <TableHead>Approval Deadline</TableHead>
-                <TableHead>Deposit</TableHead>
-                <TableHead>Token Balance</TableHead>
+                <TableHead>Security Deposit</TableHead>
+                <TableHead>Earnings</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -326,16 +326,16 @@ const Creators = () => {
                         : 'Invalid Date'}
                     </TableCell>
                     <TableCell>
-                      ${parseFloat(submission.stakeAmount || '0').toFixed(2)} USDC
+                      ${parseFloat(submission.stakeAmount || '0').toFixed(2)}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-medium">
-                          {parseFloat(userTokenBalances[submission.actionType] || '0').toFixed(2)} tokens
+                          ${(parseFloat(userTokenBalances[submission.actionType] || '0') * 
+                               parseFloat(actionTypes.find(a => a.name === submission.actionType)?.price || '0')).toFixed(2)}
                         </span>
                         <span className="text-sm text-muted-foreground">
-                          ≈ ${(parseFloat(userTokenBalances[submission.actionType] || '0') * 
-                               parseFloat(actionTypes.find(a => a.name === submission.actionType)?.price || '0')).toFixed(2)}
+                          Available to withdraw
                         </span>
                       </div>
                     </TableCell>
@@ -354,8 +354,8 @@ const Creators = () => {
                             {isPending || isConfirming 
                               ? 'Processing...' 
                               : pendingWithdraw && pendingWithdraw.actionType === submission.actionType
-                                ? 'Complete Swap' 
-                                : 'Withdraw'
+                                ? 'Complete Withdrawal' 
+                                : 'Cash Out'
                             }
                           </Button>
                         )}
