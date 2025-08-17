@@ -25,6 +25,10 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     mapping(string => address) public liquidityPools;
     // Action type -> Company that requested it
     mapping(string => address) public actionRequesters;
+    // Array to track all action types for enumeration
+    string[] public allActionTypes;
+    // Mapping to check if action type already exists in array
+    mapping(string => bool) private actionTypeExists;
     // Submission tracking
     mapping(uint256 => Submission) public submissions;
     uint256 public nextSubmissionId;
@@ -65,6 +69,12 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         ActionToken newToken = new ActionToken(actionType, address(this));
         actionTokens[actionType] = address(newToken);
         actionRequesters[actionType] = msg.sender;
+        
+        // Add to action types array if not already present
+        if (!actionTypeExists[actionType]) {
+            allActionTypes.push(actionType);
+            actionTypeExists[actionType] = true;
+        }
 
         // Create Uniswap pair
         address pair = uniswapFactory.createPair(address(newToken), USDC);
@@ -228,5 +238,21 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         } else {
             return (uint256(reserve1) * 1e18) / uint256(reserve0); // USDC per token
         }
+    }
+
+    // Get all action types
+    function getAllActionTypes() external view returns (string[] memory) {
+        return allActionTypes;
+    }
+
+    // Get total number of action types
+    function getActionTypeCount() external view returns (uint256) {
+        return allActionTypes.length;
+    }
+
+    // Get action type by index
+    function getActionTypeByIndex(uint256 index) external view returns (string memory) {
+        require(index < allActionTypes.length, "Index out of bounds");
+        return allActionTypes[index];
     }
 }

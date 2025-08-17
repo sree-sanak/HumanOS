@@ -52,51 +52,99 @@ const Companies = () => {
     isLoadingSubmissions,
     refreshData,
     refreshUserData,
-    forceRefreshActionTypes
+    forceRefreshActionTypes,
+    getAllActionTypesFromContract,
+    getActionTokenAddress,
+    getLiquidityPoolAddress
   } = useContract();
+
+  // State for action types from contract
+  const [contractActionTypes, setContractActionTypes] = useState<any[]>([]);
+  const [isLoadingContract, setIsLoadingContract] = useState(false);
 
   // Memoize stable references for action types
   const stableActionTypes = useMemo(() => actionTypes, [actionTypes.length, actionTypes.map(at => at.name).join(',')]);
   const stableSubmissions = useMemo(() => allSubmissions, [allSubmissions.length]);
 
-  // Transform contract action types for company view - show all action types available for purchase
-  const myActionTypes = useMemo(() => {
-    if (isLoadingActionTypes || !authenticated || stableActionTypes.length === 0) return [];
+  // Function to fetch action types from contract
+  const fetchContractActionTypes = useCallback(async () => {
+    setIsLoadingContract(true);
+    try {
+      const actionTypeNames = await getAllActionTypesFromContract();
+      
+      if (actionTypeNames.length === 0) {
+        setContractActionTypes([]);
+        return;
+      }
 
-    // Show all action types, not just user's own - companies can purchase from any campaign
-    const filtered = stableActionTypes;
+      const actionTypesData = await Promise.all(
+        actionTypeNames.map(async (name) => {
+          try {
+            const [tokenAddress, liquidityPool] = await Promise.all([
+              getActionTokenAddress(name),
+              getLiquidityPoolAddress(name)
+            ]);
 
-    return filtered.map(action => {
-      // Count actual available videos for this action type
-      const videosForAction = stableSubmissions.filter(submission =>
-        submission.actionType === action.name &&
-        submission.tokenMinted &&
-        !submission.challenged
-      ).length;
+            const videosCount = stableSubmissions.filter(sub =>
+              sub.actionType === name && sub.tokenMinted && !sub.challenged
+            ).length;
 
-      return {
-        name: action.name,
-        totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
-        videosAvailable: videosForAction,
-        tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
-        status: videosForAction === 0 ? "no_videos" :
-               videosForAction < 3 ? "low_supply" : "active"
-      };
-    });
-  }, [stableActionTypes, authenticated, address, isLoadingActionTypes, stableSubmissions]);
+            const existingType = stableActionTypes.find(at => at.name === name);
 
-  // Comprehensive data refresh function
+            return {
+              name,
+              tokenAddress,
+              liquidityPool,
+              videosAvailable: videosCount,
+              price: existingType?.price || '0',
+              fundingAmount: existingType?.fundingAmount || '0',
+              status: videosCount === 0 ? "no_videos" :
+                     videosCount < 3 ? "low_supply" : "active"
+            };
+          } catch (error) {
+            console.error(`Error fetching data for ${name}:`, error);
+            return null;
+          }
+        })
+      );
+
+      setContractActionTypes(actionTypesData.filter(Boolean));
+      
+    } catch (error) {
+      console.error('Error fetching contract action types:', error);
+    } finally {
+      setIsLoadingContract(false);
+    }
+  }, [getAllActionTypesFromContract, getActionTokenAddress, getLiquidityPoolAddress, stableSubmissions, stableActionTypes]);
+
+  // Transform action types for display
+  const displayActionTypes = useMemo(() => {
+    if (!authenticated) return [];
+
+    const sourceTypes = contractActionTypes.length > 0 ? contractActionTypes : stableActionTypes;
+    const isLoading = contractActionTypes.length > 0 ? isLoadingContract : isLoadingActionTypes;
+
+    if (isLoading) return [];
+
+    return sourceTypes.map(action => ({
+      name: action.name,
+      totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
+      videosAvailable: action.videosAvailable || 0,
+      tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
+      status: action.status || "unknown"
+    }));
+  }, [contractActionTypes, stableActionTypes, authenticated, isLoadingContract, isLoadingActionTypes]);
+
+  // Data refresh function
   const refreshAllData = useCallback(async () => {
     try {
       await refreshData();
-      // Force refresh action types to discover any without submissions
-      if (actionTypes.length < 3) {
-        await forceRefreshActionTypes();
-      }
+      await forceRefreshActionTypes();
+      await fetchContractActionTypes();
     } catch (error) {
-      console.error('Error refreshing Companies page data:', error);
+      console.error('Error refreshing data:', error);
     }
-  }, [refreshData, forceRefreshActionTypes, actionTypes.length]);
+  }, [refreshData, forceRefreshActionTypes, fetchContractActionTypes]);
 
   // Transform submissions to available videos format
   const availableVideos = useMemo(() => {
@@ -120,18 +168,18 @@ const Companies = () => {
       });
   }, [allSubmissions, actionTypes, isLoadingSubmissions]);
 
-  // Calculate total invested from user's own action types only
+  // Calculate total invested
   const totalInvested = useMemo(() => {
-    return myActionTypes.reduce((sum, action) => {
+    return displayActionTypes.reduce((sum, action) => {
       const funding = parseFloat(action.totalFunded.replace(/,/g, '') || '0');
       return sum + funding;
     }, 0);
-  }, [myActionTypes]);
+  }, [displayActionTypes]);
 
   const stats = [
     { 
       label: "Active Campaigns", 
-      value: isLoadingActionTypes ? "..." : myActionTypes.length.toString(), 
+      value: isLoadingActionTypes ? "..." : displayActionTypes.length.toString(), 
       icon: Video, 
       color: "text-primary" 
     },
@@ -211,6 +259,13 @@ const Companies = () => {
     }
   }, [isConfirmed, selectedActionType, purchaseAmount, refreshAllData]);
 
+  // Fetch contract action types when page loads
+  useEffect(() => {
+    if (authenticated) {
+      fetchContractActionTypes();
+    }
+  }, [authenticated, fetchContractActionTypes]);
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
@@ -219,8 +274,6 @@ const Companies = () => {
         return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Low Supply</Badge>;
       case "no_videos":
         return <Badge variant="outline" className="text-gray-500 border-gray-500/30">No Videos</Badge>;
-      case "paused":
-        return <Badge variant="outline" className="text-red-500 border-red-500/30">Paused</Badge>;
       default:
         return <Badge variant="outline">Unknown</Badge>;
     }
@@ -425,9 +478,9 @@ const Companies = () => {
                   variant="outline"
                   size="sm"
                   onClick={refreshAllData}
-                  disabled={isLoadingActionTypes || isLoadingSubmissions}
+                  disabled={isLoadingActionTypes || isLoadingSubmissions || isLoadingContract}
                 >
-                  {(isLoadingActionTypes || isLoadingSubmissions) ? 'Refreshing...' : 'Refresh All'}
+                  {(isLoadingActionTypes || isLoadingSubmissions || isLoadingContract) ? 'Refreshing...' : 'Refresh All'}
                 </Button>
               </CardTitle>
               <CardDescription>
@@ -436,19 +489,19 @@ const Companies = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-4 max-h-96 overflow-y-auto">
-                {isLoadingActionTypes ? (
+                {(isLoadingActionTypes || isLoadingContract) ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
-                    <p>Loading your campaigns...</p>
+                    <p>Loading campaigns...</p>
                   </div>
-                ) : myActionTypes.length === 0 ? (
+                ) : displayActionTypes.length === 0 ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
                     <p>No campaigns available yet.</p>
                     <p className="text-sm">Create the first campaign to get started.</p>
                   </div>
                 ) : (
-                  myActionTypes.map((action, index) => (
+                  displayActionTypes.map((action, index) => (
                     <div key={index} className="p-4 border border-border/30 rounded-lg hover:border-primary/30 transition-colors">
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex-1">

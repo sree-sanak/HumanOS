@@ -76,7 +76,6 @@ interface ContractContextType {
   approveUSDCForVideo: () => Promise<void>;
   submitVideo: (actionType: string, videoHash: string) => Promise<void>;
   claimToken: (submissionId: number) => Promise<void>;
-  sellTokensForActionType: (actionType: string) => Promise<void>;
   approveSubmission: (submissionId: number) => Promise<void>;
   denySubmission: (submissionId: number) => Promise<void>;
   withdrawProtocolFees: () => Promise<void>;
@@ -85,6 +84,11 @@ interface ContractContextType {
   refreshData: () => Promise<void>;
   refreshUserData: () => Promise<void>;
   forceRefreshActionTypes: () => Promise<void>;
+  
+  // Contract read functions
+  getAllActionTypesFromContract: () => Promise<string[]>;
+  getActionTokenAddress: (actionType: string) => Promise<string>;
+  getLiquidityPoolAddress: (actionType: string) => Promise<string>;
 }
 
 const ContractContext = createContext<ContractContextType | undefined>(undefined);
@@ -119,7 +123,6 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const requestQueue = useRef<RequestQueue[]>([]);
   const isProcessingQueue = useRef(false);
   const cache = useRef(new Map<string, { data: any; timestamp: number; ttl: number }>());
-  const lastRefresh = useRef<{ [key: string]: number }>({});
 
   // Network info
   const chainId = useChainId();
@@ -441,64 +444,29 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [humanOSAddress, usdcAddress, queuedReadContract]);
 
-  // Dynamically discover action types using contract events
+  // Get action types directly from contract using built-in function
   const discoverActionTypesFromContract = useCallback(async (): Promise<string[]> => {
     if (!humanOSAddress) return [];
     
     try {
-      console.log('Discovering action types from ActionTypeRequested events...');
+      console.log('Getting action types from contract getAllActionTypes function...');
       
-      // Use wagmi's getPublicClient to query logs
-      const { getPublicClient } = await import('@wagmi/core');
-      const { parseAbiItem } = await import('viem');
-      const publicClient = getPublicClient(config);
+      const actionTypes = await queuedReadContract(humanOSAddress, 'getAllActionTypes', [], 60);
+      const validActionTypes = (actionTypes as string[]).filter(actionType => actionType && actionType.length > 0);
       
-      if (!publicClient) {
-        throw new Error('Public client not available');
-      }
-
-      // Different networks have different log query limits
-      const latestBlock = await publicClient.getBlockNumber();
-      let blockRange = 10000n; // Default to 10k blocks for strict networks like Zircuit
-      
-      // Adjust block range based on network
-      const networkName = getNetworkName(chainId);
-      if (networkName === 'localhost' || networkName === 'hardhat') {
-        blockRange = 100000n; // Local networks can handle more
-      } else if (networkName === 'hedera') {
-        blockRange = 20000n; // Hedera has 7-day limit
-      } else {
-        blockRange = 5000n; // Conservative for other testnets
-      }
-      
-      const fromBlock = latestBlock > blockRange ? latestBlock - blockRange : 0n;
-      
-      const logs = await publicClient.getLogs({
-        address: humanOSAddress as `0x${string}`,
-        event: parseAbiItem('event ActionTypeRequested(string actionType, address requester, uint256 fee)'),
-        fromBlock: fromBlock,
-        toBlock: 'latest'
-      });
-
-      const discoveredTypes = logs.map((log: any) => {
-        return log.args?.actionType;
-      }).filter((actionType: string) => actionType && actionType.length > 0);
-
-      const uniqueActionTypes = [...new Set(discoveredTypes)];
-      console.log(`Discovered ${uniqueActionTypes.length} action types from events:`, uniqueActionTypes);
-      
-      return uniqueActionTypes;
+      console.log(`Retrieved ${validActionTypes.length} action types from contract:`, validActionTypes);
+      return validActionTypes;
     } catch (error) {
-      console.error('Error discovering action types from events:', error);
+      console.error('Error getting action types from contract:', error);
       
-      // Fallback: Try to get action types from submissions if event query fails
+      // Fallback: Try to get action types from submissions if contract query fails
       console.log('Falling back to discovery from submissions...');
       const submissionActionTypes = [...new Set(allSubmissions.map(sub => sub.actionType).filter(Boolean))];
       console.log(`Fallback discovered ${submissionActionTypes.length} action types from submissions:`, submissionActionTypes);
       
       return submissionActionTypes;
     }
-  }, [humanOSAddress, allSubmissions]);
+  }, [humanOSAddress, queuedReadContract, allSubmissions]);
 
   // Load action types efficiently
   const loadActionTypes = useCallback(async () => {
@@ -758,10 +726,6 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const sellTokensForActionType = async (actionType: string) => {
-    // TODO: Implement token selling logic
-    toast.info('Token selling feature will be implemented');
-  };
 
   const approveSubmission = async (submissionId: number) => {
     if (!isConnected || !humanOSAddress) {
@@ -823,15 +787,52 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  // Staged data loading to prevent initial rate limit flooding - optimized for top-to-bottom UI rendering
+  // Contract read functions for Companies page
+  const getAllActionTypesFromContract = useCallback(async (): Promise<string[]> => {
+    if (!humanOSAddress) return [];
+    
+    try {
+      const result = await readContract(config, {
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'getAllActionTypes',
+      }) as string[];
+      
+      return result || [];
+    } catch (error) {
+      console.error('Error fetching all action types from contract:', error);
+      return [];
+    }
+  }, [humanOSAddress]);
+
+
+  const getActionTokenAddress = useCallback(async (actionType: string): Promise<string> => {
+    if (!humanOSAddress) return '';
+    
+    try {
+      const result = await queuedReadContract(humanOSAddress, 'actionTokens', [actionType], 300);
+      return result as string || '';
+    } catch (error) {
+      console.error(`Error fetching token address for action type ${actionType}:`, error);
+      return '';
+    }
+  }, [humanOSAddress, queuedReadContract]);
+
+  const getLiquidityPoolAddress = useCallback(async (actionType: string): Promise<string> => {
+    if (!humanOSAddress) return '';
+    
+    try {
+      const result = await queuedReadContract(humanOSAddress, 'liquidityPools', [actionType], 300);
+      return result as string || '';
+    } catch (error) {
+      console.error(`Error fetching liquidity pool for action type ${actionType}:`, error);
+      return '';
+    }
+  }, [humanOSAddress, queuedReadContract]);
+
+  // Staged data loading for better UX
   const [loadingStage, setLoadingStage] = useState<'idle' | 'basic' | 'actionTypes' | 'balances' | 'submissions' | 'complete'>('idle');
   
-  // Circuit breaker for rate limit handling
-  const [rateLimitHit, setRateLimitHit] = useState(false);
-  const [circuitBreakerActive, setCircuitBreakerActive] = useState(false);
-  const [rateLimitCount, setRateLimitCount] = useState(0);
-  const [lastRateLimitTime, setLastRateLimitTime] = useState(0);
-  const circuitBreakerTimeout = useRef<NodeJS.Timeout | null>(null);
 
   // Stage 1: Initialize with basic data loading
   useEffect(() => {
@@ -912,7 +913,7 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     isLoadingActionTypes,
     isLoadingSubmissions,
     isInitializing,
-    loadingStage,
+    loadingStage: loadingStage,
     
     // Transaction state
     isPending,
@@ -927,7 +928,6 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     approveUSDCForVideo,
     submitVideo,
     claimToken,
-    sellTokensForActionType,
     approveSubmission,
     denySubmission,
     withdrawProtocolFees,
@@ -936,6 +936,11 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     refreshData,
     refreshUserData,
     forceRefreshActionTypes,
+    
+    // Contract read functions
+    getAllActionTypesFromContract,
+    getActionTokenAddress,
+    getLiquidityPoolAddress,
   };
 
   return (
