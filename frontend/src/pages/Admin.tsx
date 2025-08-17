@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,9 @@ const Admin = () => {
   const { authenticated } = usePrivy();
   const [selectedSubmission, setSelectedSubmission] = useState<number | null>(null);
   const [protocolFees, setProtocolFees] = useState("0");
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const [loadingVideos, setLoadingVideos] = useState<Record<string, boolean>>({});
+  const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
 
   const {
     allSubmissions,
@@ -115,6 +118,75 @@ const Admin = () => {
 
   const handleWithdrawFees = async () => {
     await withdrawProtocolFees();
+  };
+
+  // Cleanup video URLs on unmount
+  useEffect(() => {
+    return () => {
+      // Revoke all object URLs when component unmounts
+      Object.values(videoUrls).forEach(url => {
+        URL.revokeObjectURL(url);
+      });
+    };
+  }, [videoUrls]);
+
+  const loadVideoUrl = async (videoHash: string): Promise<string | null> => {
+    try {
+      // Check if we already have this video URL
+      if (videoUrls[videoHash]) {
+        return videoUrls[videoHash];
+      }
+
+      // Set loading state
+      setLoadingVideos(prev => ({ ...prev, [videoHash]: true }));
+
+      const response = await fetch(`https://aggregator.walrus-testnet.walrus.space/v1/blobs/${videoHash}`);
+      
+      if (!response.ok) {
+        console.error(`Failed to fetch video: ${response.status}`);
+        return null;
+      }
+
+      const contentType = response.headers.get('content-type');
+      let videoBytes: Uint8Array;
+
+      if (contentType?.includes('text') || contentType?.includes('json')) {
+        // If it's text, it might be base64 encoded
+        const textData = await response.text();
+        try {
+          // Try to decode as base64
+          const binaryString = atob(textData.trim());
+          videoBytes = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            videoBytes[i] = binaryString.charCodeAt(i);
+          }
+        } catch (base64Error) {
+          console.error('Failed to decode as base64:', base64Error);
+          // If base64 decoding fails, treat as raw bytes
+          const encoder = new TextEncoder();
+          videoBytes = encoder.encode(textData);
+        }
+      } else {
+        // If it's binary data, use it directly
+        const arrayBuffer = await response.arrayBuffer();
+        videoBytes = new Uint8Array(arrayBuffer);
+      }
+
+      // Create blob URL for video player
+      const videoBlob = new Blob([videoBytes], { type: 'video/mp4' });
+      const url = URL.createObjectURL(videoBlob);
+      
+      // Store the URL for reuse
+      setVideoUrls(prev => ({ ...prev, [videoHash]: url }));
+      
+      return url;
+    } catch (error) {
+      console.error('Error loading video:', error);
+      return null;
+    } finally {
+      // Clear loading state
+      setLoadingVideos(prev => ({ ...prev, [videoHash]: false }));
+    }
   };
 
   const handleDownloadVideo = async (videoHash: string, submissionId: number) => {
@@ -273,9 +345,15 @@ const Admin = () => {
                         ? 'border-primary/50 bg-primary/5'
                         : 'border-border/30 hover:border-primary/30'
                     }`}
-                    onClick={() => setSelectedSubmission(
-                      selectedSubmission === submission.submissionId ? null : submission.submissionId
-                    )}
+                    onClick={async () => {
+                      const newSelection = selectedSubmission === submission.submissionId ? null : submission.submissionId;
+                      setSelectedSubmission(newSelection);
+                      
+                      // Load video URL when submission is selected
+                      if (newSelection !== null && submission.videoHash) {
+                        await loadVideoUrl(submission.videoHash);
+                      }
+                    }}
                   >
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
@@ -304,6 +382,46 @@ const Admin = () => {
 
                     {selectedSubmission === submission.submissionId && (
                       <div className="mt-4 pt-4 border-t border-border/20">
+                        {/* Video Player */}
+                        <div className="mb-4">
+                          <h5 className="font-medium mb-2">Video Preview:</h5>
+                          {loadingVideos[submission.videoHash] ? (
+                            <div className="border border-border/30 rounded-lg bg-black h-48 flex items-center justify-center">
+                              <div className="text-center">
+                                <Video className="h-8 w-8 mx-auto mb-2 text-muted-foreground animate-pulse" />
+                                <p className="text-sm text-muted-foreground">Loading video...</p>
+                              </div>
+                            </div>
+                          ) : videoUrls[submission.videoHash] ? (
+                            <div className="relative border border-border/30 rounded-lg overflow-hidden bg-black">
+                              <video
+                                ref={(el) => { videoRefs.current[submission.submissionId] = el; }}
+                                src={videoUrls[submission.videoHash]}
+                                className="w-full h-48 object-contain"
+                                controls
+                                preload="metadata"
+                                onLoadedMetadata={() => {
+                                  const videoEl = videoRefs.current[submission.submissionId];
+                                  if (videoEl) {
+                                    videoEl.currentTime = 1; // Show first frame
+                                  }
+                                }}
+                              />
+                              <div className="absolute top-2 left-2 bg-black/70 text-white px-2 py-1 rounded text-xs">
+                                Action: {submission.actionType}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="border border-border/30 rounded-lg bg-black h-48 flex items-center justify-center">
+                              <div className="text-center">
+                                <AlertTriangle className="h-8 w-8 mx-auto mb-2 text-warning" />
+                                <p className="text-sm text-muted-foreground">Failed to load video</p>
+                                <p className="text-xs text-muted-foreground mt-1">Click "Download Video" to try alternative method</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        
                         <div className="mb-4">
                           <h5 className="font-medium mb-2">Video Hash:</h5>
                           <code className="text-xs bg-muted/20 p-2 rounded block">
