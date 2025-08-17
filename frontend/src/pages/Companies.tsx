@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,9 @@ import {
   ShoppingCart,
   BarChart3,
   Eye,
-  Download
+  Download,
+  X,
+  AlertTriangle
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useAccount } from "wagmi";
@@ -31,6 +33,10 @@ const Companies = () => {
   const [selectedActionType, setSelectedActionType] = useState("");
   const [currentStep, setCurrentStep] = useState<'approve' | 'create'>('approve');
   const [transactionProcessed, setTransactionProcessed] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const [loadingVideos, setLoadingVideos] = useState<Record<string, boolean>>({});
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
   const {
     actionTypes,
@@ -65,9 +71,9 @@ const Companies = () => {
 
     return filtered.map(action => {
       // Count actual available videos for this action type
-      const videosForAction = allSubmissions.filter(submission => 
-        submission.actionType === action.name && 
-        submission.tokenMinted && 
+      const videosForAction = allSubmissions.filter(submission =>
+        submission.actionType === action.name &&
+        submission.tokenMinted &&
         !submission.challenged
       ).length;
 
@@ -214,6 +220,75 @@ const Companies = () => {
         return <Badge variant="outline" className="text-blue-500 border-blue-500/30">Standard</Badge>;
       default:
         return <Badge variant="outline">Unknown</Badge>;
+    }
+  };
+
+  // Cleanup video URLs on unmount
+  useEffect(() => {
+    return () => {
+      // Revoke all object URLs when component unmounts
+      Object.values(videoUrls).forEach(url => {
+        URL.revokeObjectURL(url);
+      });
+    };
+  }, [videoUrls]);
+
+  const loadVideoUrl = async (videoHash: string): Promise<string | null> => {
+    try {
+      // Check if we already have this video URL
+      if (videoUrls[videoHash]) {
+        return videoUrls[videoHash];
+      }
+
+      // Set loading state
+      setLoadingVideos(prev => ({ ...prev, [videoHash]: true }));
+
+      const response = await fetch(`https://aggregator.walrus-testnet.walrus.space/v1/blobs/${videoHash}`);
+
+      if (!response.ok) {
+        console.error(`Failed to fetch video: ${response.status}`);
+        return null;
+      }
+
+      const contentType = response.headers.get('content-type');
+      let videoBytes: Uint8Array;
+
+      if (contentType?.includes('text') || contentType?.includes('json')) {
+        // If it's text, it might be base64 encoded
+        const textData = await response.text();
+        try {
+          // Try to decode as base64
+          const binaryString = atob(textData.trim());
+          videoBytes = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            videoBytes[i] = binaryString.charCodeAt(i);
+          }
+        } catch (base64Error) {
+          console.error('Failed to decode as base64:', base64Error);
+          // If base64 decoding fails, treat as raw bytes
+          const encoder = new TextEncoder();
+          videoBytes = encoder.encode(textData);
+        }
+      } else {
+        // If it's binary data, use it directly
+        const arrayBuffer = await response.arrayBuffer();
+        videoBytes = new Uint8Array(arrayBuffer);
+      }
+
+      // Create blob URL for video player
+      const videoBlob = new Blob([videoBytes], { type: 'video/mp4' });
+      const url = URL.createObjectURL(videoBlob);
+
+      // Store the URL for reuse
+      setVideoUrls(prev => ({ ...prev, [videoHash]: url }));
+
+      return url;
+    } catch (error) {
+      console.error('Error loading video:', error);
+      return null;
+    } finally {
+      // Clear loading state
+      setLoadingVideos(prev => ({ ...prev, [videoHash]: false }));
     }
   };
 
@@ -372,10 +447,7 @@ const Companies = () => {
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <Button variant="outline" size="sm">
-                            <Eye className="h-3 w-3 mr-1" />
-                            View
-                          </Button>
+
                           <Button
                             variant="default"
                             size="sm"
@@ -468,7 +540,8 @@ const Companies = () => {
                 </TableRow>
               ) : (
                 availableVideos.map((video, index) => (
-                  <TableRow key={index}>
+                  <React.Fragment key={index}>
+                  <TableRow>
                     <TableCell className="font-medium capitalize">
                       {video.actionType && typeof video.actionType === 'string' ? video.actionType.replace('_', ' ') : 'Unknown'}
                     </TableCell>
@@ -494,15 +567,79 @@ const Companies = () => {
                           <ShoppingCart className="h-3 w-3 mr-1" />
                           Select
                         </Button>
-                        <Button variant="ghost" size="sm">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            if (selectedVideo === video.videoHash) {
+                              setSelectedVideo(null);
+                            } else {
+                              setSelectedVideo(video.videoHash);
+                              await loadVideoUrl(video.videoHash);
+                            }
+                          }}
+                        >
                           <Eye className="h-3 w-3 mr-1" />
-                          Preview
+                          {selectedVideo === video.videoHash ? 'Hide' : 'Preview'}
                         </Button>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
+                  {selectedVideo === video.videoHash && (
+                    <TableRow>
+                      <TableCell colSpan={6} className="p-4 bg-muted/5">
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <h5 className="font-medium">Video Preview</h5>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedVideo(null)}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          {loadingVideos[video.videoHash] ? (
+                            <div className="border border-border/30 rounded-lg bg-black h-48 flex items-center justify-center">
+                              <div className="text-center">
+                                <Video className="h-8 w-8 mx-auto mb-2 text-muted-foreground animate-pulse" />
+                                <p className="text-sm text-muted-foreground">Loading video...</p>
+                              </div>
+                            </div>
+                          ) : videoUrls[video.videoHash] ? (
+                            <div className="relative border border-border/30 rounded-lg overflow-hidden bg-black max-w-2xl mx-auto">
+                              <video
+                                ref={(el) => { videoRefs.current[video.videoHash] = el; }}
+                                src={videoUrls[video.videoHash]}
+                                className="w-full h-48 object-contain"
+                                controls
+                                preload="metadata"
+                                onLoadedMetadata={() => {
+                                  const videoEl = videoRefs.current[video.videoHash];
+                                  if (videoEl) {
+                                    videoEl.currentTime = 1; // Show first frame
+                                  }
+                                }}
+                              />
+                              <div className="absolute top-2 left-2 bg-black/70 text-white px-2 py-1 rounded text-xs">
+                                Action: {video.actionType}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="border border-border/30 rounded-lg bg-black h-48 flex items-center justify-center">
+                              <div className="text-center">
+                                <AlertTriangle className="h-8 w-8 mx-auto mb-2 text-warning" />
+                                <p className="text-sm text-muted-foreground">Failed to load video</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
+              ))
+            )}
             </TableBody>
           </Table>
         </CardContent>
