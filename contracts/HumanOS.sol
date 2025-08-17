@@ -7,29 +7,9 @@ import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
-
-interface IUniswapV2Factory {
-    function createPair(address tokenA, address tokenB) external returns (address pair);
-}
-
-interface IUniswapV2Router02 {
-    function addLiquidity(
-        address tokenA, address tokenB, uint256 amountADesired, uint256 amountBDesired,
-        uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline
-    ) external returns (uint256 amountA, uint256 amountB, uint256 liquidity);
-
-    function swapExactETHForTokens(uint min, address[] calldata path, address to, uint deadline)
-        external payable returns (uint[] memory amounts);
-
-    function swapExactTokensForTokens(uint amountIn, uint amountOutMin, address[] calldata path, address to, uint deadline)
-        external returns (uint[] memory amounts);
-}
-
-interface IUniswapV2Pair {
-    function token0() external view returns (address);
-    function token1() external view returns (address);
-    function getReserves() external view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast);
-}
+import "./uniswap_contracts/interfaces/IUniswapV2Factory.sol";
+import "./uniswap_contracts/interfaces/IUniswapV2Router02.sol";
+import "./uniswap_contracts/interfaces/IUniswapV2Pair.sol";
 
 contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     using SafeERC20 for IERC20;
