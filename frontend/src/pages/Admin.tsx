@@ -26,6 +26,7 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { useHumanOS } from "@/hooks/useHumanOS";
 import { formatUnits } from "viem";
+import { NetworkSwitcher } from "@/components/NetworkSwitcher";
 const Admin = () => {
   const { authenticated } = usePrivy();
   const [selectedSubmission, setSelectedSubmission] = useState<number | null>(null);
@@ -270,10 +271,15 @@ const Admin = () => {
     <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
       {/* Header */}
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold gradient-text">Protocol Admin</h1>
-        <p className="text-muted-foreground">
-          Review video submissions, approve or deny content, and monitor protocol health
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold gradient-text">Protocol Admin</h1>
+            <p className="text-muted-foreground">
+              Review video submissions, approve or deny content, and monitor protocol health
+            </p>
+          </div>
+          <NetworkSwitcher />
+        </div>
       </div>
 
       {/* Stats Overview */}

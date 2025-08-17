@@ -2,7 +2,6 @@ import React from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { AuthButton } from "@/components/AuthButton";
-import { NetworkSwitcher } from "@/components/NetworkSwitcher";
 import { Users, Building2, Shield } from "lucide-react";
 
 export const Navigation: React.FC = () => {
@@ -55,9 +54,8 @@ export const Navigation: React.FC = () => {
             ))}
           </div>
 
-          {/* Right side - Network Switcher and Auth */}
+          {/* Right side - Auth */}
           <div className="flex items-center gap-4">
-            {/* <NetworkSwitcher /> */}
             <AuthButton />
           </div>
         </div>
