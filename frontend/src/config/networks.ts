@@ -45,15 +45,15 @@ export const zircuitTestnet = {
   },
 } as const;
 
-// Custom hardhat configuration with correct RPC URL for port 8080
+// Custom hardhat configuration with correct RPC URL for port 8545
 const customHardhat = {
   ...hardhat,
   rpcUrls: {
     default: {
-      http: ['http://localhost:8080'],
+      http: ['http://localhost:8545'],
     },
     public: {
-      http: ['http://localhost:8080'],
+      http: ['http://localhost:8545'],
     },
   },
 } as const;

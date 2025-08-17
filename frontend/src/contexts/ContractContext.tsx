@@ -441,42 +441,64 @@ export const ContractProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [humanOSAddress, usdcAddress, queuedReadContract]);
 
-  // Discover action types by checking what liquidity pools exist
+  // Dynamically discover action types using contract events
   const discoverActionTypesFromContract = useCallback(async (): Promise<string[]> => {
     if (!humanOSAddress) return [];
     
     try {
-      let discoveredTypes: string[] = [];
+      console.log('Discovering action types from ActionTypeRequested events...');
       
-      // Method: Check common action type names to see if they have liquidity pools
-      // This is a brute force approach but works for mock contracts
-      const possibleActionTypes = [
-        'dancing', 'waving', 'use_mouse', 'cap_bottle', 'uncap_pen',
-        'product_demo', 'user_interaction', 'custom_action', 'clapping',
-        'pointing', 'thumbs_up', 'peace_sign', 'salute', 'wave_goodbye'
-      ];
+      // Use wagmi's getPublicClient to query logs
+      const { getPublicClient } = await import('@wagmi/core');
+      const { parseAbiItem } = await import('viem');
+      const publicClient = getPublicClient(config);
       
-      console.log('Discovering action types by checking liquidity pools...');
+      if (!publicClient) {
+        throw new Error('Public client not available');
+      }
+
+      // Different networks have different log query limits
+      const latestBlock = await publicClient.getBlockNumber();
+      let blockRange = 10000n; // Default to 10k blocks for strict networks like Zircuit
       
-      for (const actionType of possibleActionTypes) {
-        try {
-          const liquidityPool = await queuedReadContract(humanOSAddress, 'liquidityPools', [actionType], 300);
-          if (liquidityPool && liquidityPool !== '0x0000000000000000000000000000000000000000') {
-            console.log(`Found action type: ${actionType} with pool: ${liquidityPool}`);
-            discoveredTypes.push(actionType);
-          }
-        } catch (error) {
-          // Action type doesn't exist, skip
-        }
+      // Adjust block range based on network
+      const networkName = getNetworkName(chainId);
+      if (networkName === 'localhost' || networkName === 'hardhat') {
+        blockRange = 100000n; // Local networks can handle more
+      } else if (networkName === 'hedera') {
+        blockRange = 20000n; // Hedera has 7-day limit
+      } else {
+        blockRange = 5000n; // Conservative for other testnets
       }
       
-      console.log(`Discovered ${discoveredTypes.length} action types from contract:`, discoveredTypes);
-      return discoveredTypes;
+      const fromBlock = latestBlock > blockRange ? latestBlock - blockRange : 0n;
+      
+      const logs = await publicClient.getLogs({
+        address: humanOSAddress as `0x${string}`,
+        event: parseAbiItem('event ActionTypeRequested(string actionType, address requester, uint256 fee)'),
+        fromBlock: fromBlock,
+        toBlock: 'latest'
+      });
+
+      const discoveredTypes = logs.map((log: any) => {
+        return log.args?.actionType;
+      }).filter((actionType: string) => actionType && actionType.length > 0);
+
+      const uniqueActionTypes = [...new Set(discoveredTypes)];
+      console.log(`Discovered ${uniqueActionTypes.length} action types from events:`, uniqueActionTypes);
+      
+      return uniqueActionTypes;
     } catch (error) {
-      console.error('Error discovering action types from contract:', error);
-      return [];
+      console.error('Error discovering action types from events:', error);
+      
+      // Fallback: Try to get action types from submissions if event query fails
+      console.log('Falling back to discovery from submissions...');
+      const submissionActionTypes = [...new Set(allSubmissions.map(sub => sub.actionType).filter(Boolean))];
+      console.log(`Fallback discovered ${submissionActionTypes.length} action types from submissions:`, submissionActionTypes);
+      
+      return submissionActionTypes;
     }
-  }, [humanOSAddress, queuedReadContract]);
+  }, [humanOSAddress, allSubmissions]);
 
   // Load action types efficiently
   const loadActionTypes = useCallback(async () => {
