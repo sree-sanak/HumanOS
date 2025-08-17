@@ -30,12 +30,16 @@ export interface Submission {
   actionType: string;
   videoHash: string;
   stakeAmount: string;
-  challengeDeadline: number;
-  challenged: boolean;
-  challenger: string;
-  challengerStake: string;
-  resolved: boolean;
-  tokenMinted: boolean;
+  submissionTime: number;
+  approved: boolean;
+  processed: boolean;
+  // Legacy fields for backward compatibility (can be removed later)
+  challengeDeadline?: number;
+  challenged?: boolean;
+  challenger?: string;
+  challengerStake?: string;
+  resolved?: boolean;
+  tokenMinted?: boolean;
 }
 
 // Utility functions for rate limiting and caching
@@ -182,8 +186,8 @@ export const useHumanOS = () => {
     }
   };
 
-  // Submit video
-  const submitVideo = async (actionType: string, videoHash: string) => {
+  // Approve USDC for video submission - Step 1
+  const approveUSDCForVideo = async () => {
     if (!isConnected) {
       toast.error('Please connect your wallet');
       return;
@@ -192,23 +196,34 @@ export const useHumanOS = () => {
     try {
       const stakeAmount = parseUnits('10', 18); // 10 USDC stake
       
-      // First approve USDC spending
-      await writeContract({
+      toast.info('Step 1: Approving deposit...');
+      writeContract({
         address: usdcAddress as `0x${string}`,
         abi: MockUSDCABI.abi,
         functionName: 'approve',
         args: [humanOSAddress, stakeAmount],
       });
+    } catch (error) {
+      console.error('Error approving USDC:', error);
+      toast.error('Failed to approve deposit');
+    }
+  };
 
-      // Then submit video
-      await writeContract({
+  // Submit video - Step 2
+  const submitVideo = async (actionType: string, videoHash: string) => {
+    if (!isConnected) {
+      toast.error('Please connect your wallet');
+      return;
+    }
+
+    try {
+      toast.info('Step 2: Submitting video...');
+      writeContract({
         address: humanOSAddress as `0x${string}`,
         abi: HumanOSABI.abi,
         functionName: 'submitVideo',
         args: [actionType, videoHash],
       });
-
-      toast.success('Video submitted successfully!');
     } catch (error) {
       console.error('Error submitting video:', error);
       toast.error('Failed to submit video');
@@ -248,7 +263,7 @@ export const useHumanOS = () => {
     }
   };
 
-  // Claim token
+  // Claim auto-approval after 24 hours
   const claimToken = async (submissionId: number) => {
     if (!isConnected) {
       toast.error('Please connect your wallet');
@@ -259,14 +274,14 @@ export const useHumanOS = () => {
       await writeContract({
         address: humanOSAddress as `0x${string}`,
         abi: HumanOSABI.abi,
-        functionName: 'claimToken',
+        functionName: 'claimApproval',
         args: [submissionId],
       });
 
-      toast.success('Token claimed successfully!');
+      toast.success('Auto-approval claimed successfully!');
     } catch (error) {
-      console.error('Error claiming token:', error);
-      toast.error('Failed to claim token');
+      console.error('Error claiming approval:', error);
+      toast.error('Failed to claim auto-approval');
     }
   };
 
@@ -344,6 +359,50 @@ export const useHumanOS = () => {
     } catch (error) {
       console.error('Error withdrawing fees:', error);
       toast.error('Failed to withdraw fees');
+    }
+  };
+
+  // Approve submission (admin only)
+  const approveSubmission = async (submissionId: number) => {
+    if (!isConnected) {
+      toast.error('Please connect your wallet');
+      return;
+    }
+
+    try {
+      await writeContract({
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'approveSubmission',
+        args: [submissionId],
+      });
+
+      toast.success('Submission approved successfully!');
+    } catch (error) {
+      console.error('Error approving submission:', error);
+      toast.error('Failed to approve submission');
+    }
+  };
+
+  // Deny submission (admin only)
+  const denySubmission = async (submissionId: number) => {
+    if (!isConnected) {
+      toast.error('Please connect your wallet');
+      return;
+    }
+
+    try {
+      await writeContract({
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'denySubmission',
+        args: [submissionId],
+      });
+
+      toast.success('Submission denied successfully!');
+    } catch (error) {
+      console.error('Error denying submission:', error);
+      toast.error('Failed to deny submission');
     }
   };
 
@@ -630,18 +689,25 @@ export const useHumanOS = () => {
           });
 
           if (submission) {
+            const submissionTime = Number(submission[2]) || 0;
+            const stakeAmount = submission[1] ? formatUnits(submission[1], 18) : '0';
+            
             submissions.push({
               id: i,
               submitter: submission[0],        // address submitter
-              actionType: submission[5],       // string actionType (index 5)
-              videoHash: submission[6],        // string videoHash (index 6)
-              stakeAmount: formatUnits(submission[2], 18), // uint256 stakeAmount
-              challengeDeadline: Number(submission[3]),   // uint256 challengeDeadline
-              challenged: submission[7],       // bool challenged (index 7)
-              challenger: submission[1],       // address challenger
-              challengerStake: formatUnits(submission[4], 18), // uint256 challengerStake
-              resolved: submission[8],         // bool resolved (index 8)
-              tokenMinted: submission[9],      // bool tokenMinted (index 9)
+              stakeAmount,                     // uint256 stakeAmount (formatted)
+              submissionTime,                  // uint256 submissionTime
+              actionType: submission[3] || '', // string actionType
+              videoHash: submission[4] || '',  // string videoHash
+              approved: Boolean(submission[5]), // bool approved
+              processed: Boolean(submission[6]), // bool processed
+              // Legacy fields for backward compatibility
+              challengeDeadline: submissionTime > 0 ? submissionTime + 24 * 60 * 60 : 0,
+              challenged: false,
+              challenger: '0x0000000000000000000000000000000000000000',
+              challengerStake: '0',
+              resolved: Boolean(submission[6]),
+              tokenMinted: Boolean(submission[5]) && Boolean(submission[6]),
             });
           }
         } catch (err) {
@@ -678,18 +744,25 @@ export const useHumanOS = () => {
 
           if (submission && submission[0].toLowerCase() === address.toLowerCase()) {
             console.log('Raw submission data:', submission);
+            const submissionTime = Number(submission[2]) || 0;
+            const stakeAmount = submission[1] ? formatUnits(submission[1], 18) : '0';
+            
             submissions.push({
               id: i,
               submitter: submission[0],        // address submitter
-              actionType: submission[5],       // string actionType (index 5)
-              videoHash: submission[6],        // string videoHash (index 6)
-              stakeAmount: formatUnits(submission[2], 18), // uint256 stakeAmount
-              challengeDeadline: Number(submission[3]),   // uint256 challengeDeadline
-              challenged: submission[7],       // bool challenged (index 7)
-              challenger: submission[1],       // address challenger
-              challengerStake: formatUnits(submission[4], 18), // uint256 challengerStake
-              resolved: submission[8],         // bool resolved (index 8)
-              tokenMinted: submission[9],      // bool tokenMinted (index 9)
+              stakeAmount,                     // uint256 stakeAmount (formatted)
+              submissionTime,                  // uint256 submissionTime
+              actionType: submission[3] || '', // string actionType
+              videoHash: submission[4] || '',  // string videoHash
+              approved: Boolean(submission[5]), // bool approved
+              processed: Boolean(submission[6]), // bool processed
+              // Legacy fields for backward compatibility
+              challengeDeadline: submissionTime > 0 ? submissionTime + 24 * 60 * 60 : 0,
+              challenged: false,
+              challenger: '0x0000000000000000000000000000000000000000',
+              challengerStake: '0',
+              resolved: Boolean(submission[6]),
+              tokenMinted: Boolean(submission[5]) && Boolean(submission[6]),
             });
           }
         } catch (err) {
@@ -765,12 +838,15 @@ export const useHumanOS = () => {
     // Functions
     approveUSDCForActionType,
     requestNewActionType,
+    approveUSDCForVideo,
     submitVideo,
     challengeSubmission,
     claimToken,
     purchaseVideoAccess,
     resolveChallenge,
     withdrawProtocolFees,
+    approveSubmission,
+    denySubmission,
     getTokenPrice,
     loadUserSubmissions,
     loadActionTypes,

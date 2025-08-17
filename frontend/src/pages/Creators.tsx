@@ -16,7 +16,8 @@ import {
   Video,
   DollarSign,
   Users,
-  Play
+  Play,
+  X
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useHumanOS } from "@/hooks/useHumanOS";
@@ -31,6 +32,7 @@ const Creators = () => {
     actionTypes,
     usdcBalance,
     userSubmissions,
+    approveUSDCForVideo,
     submitVideo,
     claimToken,
     challengeSubmission,
@@ -44,8 +46,8 @@ const Creators = () => {
   // Calculate stats from real data
   const calculateStats = () => {
     const totalSubmissions = userSubmissions.length;
-    const approvedSubmissions = userSubmissions.filter(s => s.tokenMinted).length;
-    const pendingSubmissions = userSubmissions.filter(s => !s.challenged && !s.tokenMinted && Date.now() / 1000 < s.challengeDeadline).length;
+    const approvedSubmissions = userSubmissions.filter(s => s.approved && s.processed).length;
+    const pendingSubmissions = userSubmissions.filter(s => !s.processed).length;
     const successRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
     
     // Calculate total earned (1 token per approved submission, roughly equivalent to token price)
@@ -64,11 +66,11 @@ const Creators = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "pending":
-        return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Pending</Badge>;
+        return <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">Under Review</Badge>;
       case "approved":
         return <Badge variant="outline" className="text-green-500 border-green-500/30">Approved</Badge>;
-      case "challenged":
-        return <Badge variant="outline" className="text-red-500 border-red-500/30">Challenged</Badge>;
+      case "denied":
+        return <Badge variant="outline" className="text-red-500 border-red-500/30">Denied</Badge>;
       default:
         return <Badge variant="outline">Unknown</Badge>;
     }
@@ -105,9 +107,9 @@ const Creators = () => {
         <div className="max-w-md mx-auto text-center space-y-6">
           <div className="p-8 glass rounded-lg">
             <Wallet className="h-12 w-12 mx-auto mb-4 text-primary" />
-            <h2 className="text-2xl font-bold mb-2">Connect Your Wallet</h2>
+            <h2 className="text-2xl font-bold mb-2">Connect Your Account</h2>
             <p className="text-muted-foreground mb-4">
-              Please connect your wallet to start earning USDC by creating videos
+              Please connect your account to start earning money by creating videos
             </p>
           </div>
         </div>
@@ -122,7 +124,7 @@ const Creators = () => {
         <div>
           <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
           <p className="text-muted-foreground">
-            Submit videos for requested actions and earn USDC rewards
+            Submit videos for requested actions and earn cash rewards
           </p>
         </div>
       </div>
@@ -154,36 +156,19 @@ const Creators = () => {
                 Submit Video
               </CardTitle>
               <CardDescription>
-                Upload your action video and submit for verification to earn tokens
+                Upload your action video and submit for verification to earn money
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <VideoUpload
                 availableActions={actionTypes}
                 onVideoUploaded={handleVideoUploaded}
+                approveUSDCForVideo={approveUSDCForVideo}
+                submitVideo={submitVideo}
+                isPending={isPending}
+                isConfirmed={isConfirmed}
+                isSubmitting={isPending || isConfirming}
               />
-              
-              {detectedActionType && (
-                <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-success" />
-                    <span className="text-sm font-medium text-success">
-                      Ready to submit: {detectedActionType.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <Button 
-                onClick={handleSubmitVideo}
-                disabled={!detectedActionType || !videoHash || isPending || isConfirming}
-                className="w-full"
-                variant="glow"
-              >
-                {isPending || isConfirming ? 'Submitting...' : 
-                 !detectedActionType ? 'Upload video first' :
-                 `Submit ${detectedActionType.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())} (Stake 10 USDC)`}
-              </Button>
             </CardContent>
           </Card>
         </div>
@@ -201,12 +186,12 @@ const Creators = () => {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-96 overflow-y-auto">
                 {actionTypes.length === 0 ? (
                   <div className="text-center p-8 text-muted-foreground">
                     <Video className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>No action types available yet.</p>
-                    <p className="text-sm">Check back after the system has been deployed and seeded.</p>
+                    <p>No campaigns available yet.</p>
+                    <p className="text-sm">Check back later for new video opportunities.</p>
                   </div>
                 ) : (
                   actionTypes.map((action, index) => {
@@ -235,7 +220,7 @@ const Creators = () => {
                             <div className="flex items-center gap-4 text-sm text-muted-foreground">
                               <span className="flex items-center gap-1">
                                 <DollarSign className="h-3 w-3" />
-                                ~${rewardEstimate} USDC reward
+                                ~${rewardEstimate} reward
                               </span>
                               <span className="flex items-center gap-1">
                                 <Video className="h-3 w-3" />
@@ -272,22 +257,22 @@ const Creators = () => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Action Type</TableHead>
+                <TableHead>Campaign</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Submit Time</TableHead>
-                <TableHead>Challenge Deadline</TableHead>
-                <TableHead>Staked</TableHead>
+                <TableHead>Approval Deadline</TableHead>
+                <TableHead>Deposit</TableHead>
                 <TableHead>Potential Reward</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {userSubmissions.map((submission) => {
-                const canClaim = !submission.challenged && 
-                               !submission.tokenMinted && 
-                               Date.now() / 1000 >= submission.challengeDeadline;
-                const status = submission.tokenMinted ? "approved" : 
-                              submission.challenged ? "challenged" : "pending";
+                const canClaim = !submission.processed && 
+                               Date.now() / 1000 >= submission.submissionTime + 24 * 60 * 60; // 24 hours after submission
+                const status = submission.processed 
+                  ? (submission.approved ? "approved" : "denied")
+                  : "pending";
                 
                 return (
                   <TableRow key={submission.id}>
@@ -295,10 +280,22 @@ const Creators = () => {
                       {submission.actionType}
                     </TableCell>
                     <TableCell>{getStatusBadge(status)}</TableCell>
-                    <TableCell>{new Date(submission.challengeDeadline * 1000 - 24 * 60 * 60 * 1000).toLocaleString()}</TableCell>
-                    <TableCell>{new Date(submission.challengeDeadline * 1000).toLocaleString()}</TableCell>
-                    <TableCell>${submission.stakeAmount} USDC</TableCell>
-                    <TableCell className="text-success">1 Token</TableCell>
+                    <TableCell>
+                      {submission.submissionTime > 0 
+                        ? new Date(submission.submissionTime * 1000).toLocaleString() 
+                        : 'Invalid Date'}
+                    </TableCell>
+                    <TableCell>
+                      {submission.submissionTime > 0 
+                        ? new Date((submission.submissionTime + 24 * 60 * 60) * 1000).toLocaleString() 
+                        : 'Invalid Date'}
+                    </TableCell>
+                    <TableCell>
+                      ${parseFloat(submission.stakeAmount || '0').toFixed(2)} USDC
+                    </TableCell>
+                    <TableCell className="text-success">
+                      {submission.processed && submission.approved ? "Paid" : "Payment Pending"}
+                    </TableCell>
                     <TableCell>
                       {canClaim && (
                         <Button 
@@ -307,24 +304,25 @@ const Creators = () => {
                           onClick={() => claimToken(submission.id)}
                           disabled={isPending || isConfirming}
                         >
-                          {isPending || isConfirming ? 'Claiming...' : 'Claim Token'}
+                          {isPending || isConfirming ? 'Processing...' : 'Claim Auto-Approval'}
                         </Button>
                       )}
-                      {submission.tokenMinted && (
+                      {submission.processed && submission.approved && (
                         <Badge variant="outline" className="text-green-500 border-green-500/30">
                           <CheckCircle className="h-3 w-3 mr-1" />
-                          Claimed
+                          Paid
                         </Badge>
                       )}
-                      {submission.challenged && (
-                        <Button variant="destructive" size="sm">
-                          View Challenge
-                        </Button>
+                      {submission.processed && !submission.approved && (
+                        <Badge variant="outline" className="text-red-500 border-red-500/30">
+                          <X className="h-3 w-3 mr-1" />
+                          Denied
+                        </Badge>
                       )}
-                      {!canClaim && !submission.tokenMinted && !submission.challenged && (
+                      {!canClaim && !submission.processed && (
                         <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">
                           <Clock className="h-3 w-3 mr-1" />
-                          Waiting
+                          Under Review
                         </Badge>
                       )}
                     </TableCell>

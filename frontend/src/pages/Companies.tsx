@@ -463,7 +463,7 @@ const Companies = () => {
                 availableVideos.map((video, index) => (
                   <TableRow key={index}>
                     <TableCell className="font-medium capitalize">
-                      {video.actionType.replace('_', ' ')}
+                      {video.actionType ? video.actionType.replace('_', ' ') : 'Unknown'}
                     </TableCell>
                     <TableCell className="font-mono text-sm">
                       {video.creator}

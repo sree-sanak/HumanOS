@@ -20,46 +20,46 @@ import {
   Video,
   Gavel,
   Settings,
-  Download
+  Download,
+  Clock
 } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useHumanOS } from "@/hooks/useHumanOS";
 import { formatUnits } from "viem";
 const Admin = () => {
   const { authenticated } = usePrivy();
-  const [selectedChallenge, setSelectedChallenge] = useState<number | null>(null);
+  const [selectedSubmission, setSelectedSubmission] = useState<number | null>(null);
   const [protocolFees, setProtocolFees] = useState("0");
 
   const {
     allSubmissions,
     actionTypes,
     usdcBalance,
-    resolveChallenge,
+    approveSubmission,
+    denySubmission,
     withdrawProtocolFees,
     isPending,
     isConfirming
   } = useHumanOS();
 
-  // Get pending challenges from contract data
-  const pendingChallenges = allSubmissions
-    .filter(submission => submission.challenged && !submission.resolved)
+  // Get pending approvals from contract data
+  const pendingApprovals = allSubmissions
+    .filter(submission => !submission.processed && submission.submissionTime > 0)
     .map(submission => ({
       submissionId: submission.id,
       actionType: submission.actionType,
       submitter: `${submission.submitter.slice(0, 6)}...${submission.submitter.slice(-4)}`,
-      challenger: submission.challenger ? `${submission.challenger.slice(0, 6)}...${submission.challenger.slice(-4)}` : 'N/A',
       videoHash: submission.videoHash,
-      reason: "Challenge submitted", // This would need to be stored in contract for more detail
       submitterStake: submission.stakeAmount,
-      challengerStake: submission.challengerStake,
-      timestamp: new Date(submission.challengeDeadline * 1000).toLocaleString(),
-      evidence: "Evidence would be stored off-chain or in additional contract storage"
+      timestamp: submission.submissionTime > 0 ? new Date(submission.submissionTime * 1000).toLocaleString() : 'Invalid Date',
+      approvalDeadline: submission.submissionTime > 0 ? new Date((submission.submissionTime + 24 * 60 * 60) * 1000).toLocaleString() : 'Invalid Date',
+      hoursRemaining: submission.submissionTime > 0 ? Math.max(0, 24 - Math.floor((Date.now() / 1000 - submission.submissionTime) / 3600)) : 0
     }));
 
   // Calculate protocol stats from real data
   const totalVideos = allSubmissions.length;
-  const challengedVideos = allSubmissions.filter(s => s.challenged).length;
-  const resolvedChallenges = allSubmissions.filter(s => s.challenged && s.resolved).length;
+  const approvedVideos = allSubmissions.filter(s => s.processed && s.approved).length;
+  const deniedVideos = allSubmissions.filter(s => s.processed && !s.approved).length;
   const uniqueUsers = new Set(allSubmissions.map(s => s.submitter)).size;
 
   // Calculate total value locked from action types funding amounts
@@ -71,7 +71,7 @@ const Admin = () => {
     { label: "Revenue", value: `$${totalValueLocked.toLocaleString()}`, icon: DollarSign, color: "text-success" },
     { label: "Active Users", value: uniqueUsers.toString(), icon: Users, color: "text-primary" },
     { label: "Videos Processed", value: totalVideos.toString(), icon: Video, color: "text-accent" },
-    { label: "Challenges Resolved", value: resolvedChallenges.toString(), icon: Gavel, color: "text-warning" }
+    { label: "Pending Approvals", value: pendingApprovals.length.toString(), icon: Clock, color: "text-warning" }
   ];
 
   // Generate recent actions from submissions data
@@ -79,22 +79,16 @@ const Admin = () => {
     .slice(-4) // Get last 4 submissions
     .reverse()
     .map(submission => {
-      if (submission.tokenMinted) {
+      if (submission.processed && submission.approved) {
         return {
-          type: "token_minted",
-          details: `Token minted for submission #${submission.id}`,
+          type: "video_approved",
+          details: `Video approved for submission #${submission.id}`,
           timestamp: new Date().toLocaleString() // Would use actual timestamp from events
         };
-      } else if (submission.challenged && submission.resolved) {
+      } else if (submission.processed && !submission.approved) {
         return {
-          type: "challenge_resolved",
-          details: `Challenge resolved for submission #${submission.id}`,
-          timestamp: new Date().toLocaleString()
-        };
-      } else if (submission.challenged) {
-        return {
-          type: "challenge_submitted",
-          details: `Submission #${submission.id} challenged`,
+          type: "video_denied",
+          details: `Video denied for submission #${submission.id}`,
           timestamp: new Date().toLocaleString()
         };
       } else {
@@ -106,8 +100,12 @@ const Admin = () => {
       }
     });
 
-  const handleResolveChallenge = async (submissionId: number, submitterWasRight: boolean) => {
-    await resolveChallenge(submissionId, submitterWasRight);
+  const handleApproveSubmission = async (submissionId: number) => {
+    await approveSubmission(submissionId);
+  };
+
+  const handleDenySubmission = async (submissionId: number) => {
+    await denySubmission(submissionId);
   };
 
   const handlePauseProtocol = () => {
@@ -141,7 +139,7 @@ const Admin = () => {
       <div className="space-y-2">
         <h1 className="text-3xl font-bold gradient-text">Protocol Admin</h1>
         <p className="text-muted-foreground">
-          Manage challenges, resolve disputes, and monitor protocol health
+          Review video submissions, approve or deny content, and monitor protocol health
         </p>
       </div>
 
@@ -196,51 +194,50 @@ const Admin = () => {
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Pending Challenges */}
+        {/* Pending Approvals */}
         <div className="lg:col-span-2">
           <Card className="glass card-glow">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" />
-                Pending Challenges ({pendingChallenges.length})
+                <Clock className="h-5 w-5" />
+                Pending Approvals ({pendingApprovals.length})
               </CardTitle>
               <CardDescription>
-                Review and resolve video submission challenges
+                Review and approve or deny video submissions. In production, this will be handled by UMA network's decentralized dispute resolution.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {pendingChallenges.map((challenge, index) => (
+                {pendingApprovals.map((submission, index) => (
                   <div
                     key={index}
                     className={`p-4 border rounded-lg cursor-pointer transition-colors ${
-                      selectedChallenge === challenge.submissionId
+                      selectedSubmission === submission.submissionId
                         ? 'border-primary/50 bg-primary/5'
                         : 'border-border/30 hover:border-primary/30'
                     }`}
-                    onClick={() => setSelectedChallenge(
-                      selectedChallenge === challenge.submissionId ? null : challenge.submissionId
+                    onClick={() => setSelectedSubmission(
+                      selectedSubmission === submission.submissionId ? null : submission.submissionId
                     )}
                   >
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2">
-                          <h4 className="font-semibold">Submission #{challenge.submissionId}</h4>
-                          <Badge variant="outline" className="text-red-500 border-red-500/30">
-                            Challenged
+                          <h4 className="font-semibold">Submission #{submission.submissionId}</h4>
+                          <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">
+                            Pending Review
                           </Badge>
                           <span className="text-sm text-muted-foreground capitalize">
-                            {challenge.actionType}
+                            {submission.actionType}
                           </span>
                         </div>
-                        <p className="text-sm text-muted-foreground mb-2">
-                          {challenge.reason}
-                        </p>
                         <div className="grid grid-cols-2 gap-4 text-xs text-muted-foreground">
-                          <span>Submitter: {challenge.submitter}</span>
-                          <span>Challenger: {challenge.challenger}</span>
-                          <span>Stakes: ${challenge.submitterStake} / ${challenge.challengerStake}</span>
-                          <span>{challenge.timestamp}</span>
+                          <span>Submitter: {submission.submitter}</span>
+                          <span>Stake: ${submission.submitterStake} USDC</span>
+                          <span>Submitted: {submission.timestamp}</span>
+                          <span className="text-warning font-medium">
+                            Auto-approve in: {submission.hoursRemaining}h
+                          </span>
                         </div>
                       </div>
                       <Button variant="ghost" size="sm">
@@ -248,19 +245,19 @@ const Admin = () => {
                       </Button>
                     </div>
 
-                    {selectedChallenge === challenge.submissionId && (
+                    {selectedSubmission === submission.submissionId && (
                       <div className="mt-4 pt-4 border-t border-border/20">
-                        <div className="mb-4">
-                          <h5 className="font-medium mb-2">Evidence:</h5>
-                          <p className="text-sm text-muted-foreground bg-muted/20 p-3 rounded">
-                            {challenge.evidence}
-                          </p>
-                        </div>
                         <div className="mb-4">
                           <h5 className="font-medium mb-2">Video Hash:</h5>
                           <code className="text-xs bg-muted/20 p-2 rounded block">
-                            {challenge.videoHash}
+                            {submission.videoHash}
                           </code>
+                        </div>
+                        <div className="mb-4">
+                          <h5 className="font-medium mb-2">Approval Deadline:</h5>
+                          <p className="text-sm text-muted-foreground">
+                            {submission.approvalDeadline}
+                          </p>
                         </div>
                         <div className="flex gap-2">
                           <Button
@@ -269,11 +266,11 @@ const Admin = () => {
                             disabled={isPending || isConfirming}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleResolveChallenge(challenge.submissionId, true);
+                              handleApproveSubmission(submission.submissionId);
                             }}
                           >
                             <CheckCircle className="h-3 w-3 mr-1" />
-                            {isPending || isConfirming ? 'Processing...' : 'Submitter Right'}
+                            {isPending || isConfirming ? 'Processing...' : 'Approve'}
                           </Button>
                           <Button
                             variant="destructive"
@@ -281,11 +278,11 @@ const Admin = () => {
                             disabled={isPending || isConfirming}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleResolveChallenge(challenge.submissionId, false);
+                              handleDenySubmission(submission.submissionId);
                             }}
                           >
                             <X className="h-3 w-3 mr-1" />
-                            {isPending || isConfirming ? 'Processing...' : 'Challenger Right'}
+                            {isPending || isConfirming ? 'Processing...' : 'Deny'}
                           </Button>
                           <Button variant="outline" size="sm">
                             <Eye className="h-3 w-3 mr-1" />
@@ -316,8 +313,8 @@ const Admin = () => {
                   <div key={index} className="p-3 border border-border/20 rounded-lg">
                     <div className="flex items-start gap-2">
                       <div className={`w-2 h-2 rounded-full mt-2 ${
-                        action.type === 'challenge_resolved' ? 'bg-success' :
-                        action.type === 'token_minted' ? 'bg-primary' :
+                        action.type === 'video_approved' ? 'bg-success' :
+                        action.type === 'video_denied' ? 'bg-red-500' :
                         action.type === 'action_created' ? 'bg-accent' :
                         'bg-warning'
                       }`} />
@@ -346,18 +343,18 @@ const Admin = () => {
           <CardContent>
             <div className="space-y-4">
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Challenge Success Rate</span>
+                <span className="text-sm text-muted-foreground">Approval Rate</span>
                 <span className="font-semibold text-success">
-                  {challengedVideos > 0 ? `${Math.round((resolvedChallenges / challengedVideos) * 100)}%` : '0%'}
+                  {totalVideos > 0 ? `${Math.round((approvedVideos / (approvedVideos + deniedVideos)) * 100)}%` : '0%'}
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Pending Challenges</span>
-                <span className="font-semibold">{pendingChallenges.length}</span>
+                <span className="text-sm text-muted-foreground">Pending Approvals</span>
+                <span className="font-semibold">{pendingApprovals.length}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Total Challenges</span>
-                <span className="font-semibold">{challengedVideos}</span>
+                <span className="text-sm text-muted-foreground">Videos Denied</span>
+                <span className="font-semibold">{deniedVideos}</span>
               </div>
               <Separator />
               <div className="flex justify-between items-center">

@@ -12,7 +12,6 @@ import Index from "./pages/Index";
 import Creators from "./pages/Creators";
 import Companies from "./pages/Companies";
 import Admin from "./pages/Admin";
-import Challenges from "./pages/Challenges";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -39,7 +38,6 @@ const App = () => (
                 <Route path="/" element={<Index />} />
                 <Route path="/creators" element={<Creators />} />
                 <Route path="/companies" element={<Companies />} />
-                <Route path="/challenges" element={<Challenges />} />
                 <Route path="/admin" element={<Admin />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />

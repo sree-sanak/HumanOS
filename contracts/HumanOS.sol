@@ -50,26 +50,23 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     uint256 public nextSubmissionId;
 
     struct Submission {
-        address submitter;        // 20 bytes
-        address challenger;       // 20 bytes + 12 bytes padding = 32 bytes slot
-        uint256 stakeAmount;      // 32 bytes slot
-        uint256 challengeDeadline; // 32 bytes slot
-        uint256 challengerStake;  // 32 bytes slot
-        string actionType;        // dynamic
-        string videoHash;         // dynamic
-        bool challenged;          // 1 byte
-        bool resolved;            // 1 byte
-        bool tokenMinted;         // 1 byte + 29 bytes padding = 32 bytes slot
+        address submitter;
+        uint256 stakeAmount;
+        uint256 submissionTime;
+        string actionType;
+        string videoHash;
+        bool approved;
+        bool processed;
     }
 
     uint256 public constant SUBMITTER_STAKE = 10e18; // 10 USDC
-    uint256 public constant CHALLENGER_STAKE = 15e18; // 15 USDC
-    uint256 public constant CHALLENGE_PERIOD = 24 hours;
+    uint256 public constant APPROVAL_PERIOD = 24 hours;
     uint256 public constant PROTOCOL_FEE_PERCENT = 10; // 10% stays in pool
 
     event ActionTypeRequested(string actionType, address requester, uint256 fee);
     event VideoSubmitted(uint256 submissionId, address submitter, string actionType);
-    event VideoChallenged(uint256 submissionId, address challenger);
+    event VideoApproved(uint256 submissionId, address submitter);
+    event VideoDenied(uint256 submissionId, address submitter);
     event TokenMinted(uint256 submissionId, address recipient);
     event VideoPurchased(string actionType, address buyer, uint256 amount);
 
@@ -128,72 +125,63 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
             actionType: actionType,
             videoHash: videoHash,
             stakeAmount: SUBMITTER_STAKE,
-            challengeDeadline: block.timestamp + CHALLENGE_PERIOD,
-            challenged: false,
-            challenger: address(0),
-            challengerStake: 0,
-            resolved: false,
-            tokenMinted: true // Mark as minted since we mint immediately
+            submissionTime: block.timestamp,
+            approved: false,
+            processed: false
         });
 
-        // Mint token immediately but with transfer restrictions
-        ActionToken(actionTokens[actionType]).mintLocked(msg.sender, 1e18, submissionId);
-
         emit VideoSubmitted(submissionId, msg.sender, actionType);
-        emit TokenMinted(submissionId, msg.sender);
     }
 
-    // Challenge a video submission
-    function challengeSubmission(uint256 submissionId) external whenNotPaused {
+    // Admin approves a video submission
+    function approveSubmission(uint256 submissionId) external onlyOwner {
         Submission storage submission = submissions[submissionId];
-        require(!submission.challenged, "Already challenged");
-        require(block.timestamp < submission.challengeDeadline, "Too late");
+        require(!submission.processed, "Already processed");
 
-        // Transfer USDC stake from challenger
-        IERC20(USDC).safeTransferFrom(msg.sender, address(this), CHALLENGER_STAKE);
+        submission.approved = true;
+        submission.processed = true;
 
-        submission.challenged = true;
-        submission.challenger = msg.sender;
-        submission.challengerStake = CHALLENGER_STAKE;
+        // Mint 1 action token to submitter
+        ActionToken(actionTokens[submission.actionType]).mint(submission.submitter, 1e18);
 
-        emit VideoChallenged(submissionId, msg.sender);
+        // Return stake to submitter
+        IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount);
+
+        emit VideoApproved(submissionId, submission.submitter);
+        emit TokenMinted(submissionId, submission.submitter);
     }
 
-    // Unlock tokens after 24hrs with no challenges (tokens already minted)
-    function unlockTokens(uint256 submissionId) external nonReentrant {
+    // Admin denies a video submission
+    function denySubmission(uint256 submissionId) external onlyOwner {
+        Submission storage submission = submissions[submissionId];
+        require(!submission.processed, "Already processed");
+
+        submission.approved = false;
+        submission.processed = true;
+
+        // Submitter loses stake (stays in contract as protocol fee)
+
+        emit VideoDenied(submissionId, submission.submitter);
+    }
+
+    // Auto-approve after 24 hours if no admin action
+    function claimApproval(uint256 submissionId) external nonReentrant {
         Submission storage submission = submissions[submissionId];
         require(submission.submitter == msg.sender, "Not your submission");
-        require(!submission.challenged, "Submission was challenged");
-        require(block.timestamp >= submission.challengeDeadline, "Challenge period not ended");
-        require(submission.tokenMinted, "Token not minted");
+        require(!submission.processed, "Already processed");
+        require(block.timestamp >= submission.submissionTime + APPROVAL_PERIOD, "Approval period not ended");
 
-        // Unlock the tokens so they can be transferred freely
-        ActionToken(actionTokens[submission.actionType]).unlockTokens(msg.sender, submissionId);
+        submission.approved = true;
+        submission.processed = true;
 
-        // Return stake
-        IERC20(USDC).safeTransfer(msg.sender, submission.stakeAmount);
-    }
+        // Mint 1 action token to submitter
+        ActionToken(actionTokens[submission.actionType]).mint(submission.submitter, 1e18);
 
-    // Resolve challenge (manual for MVP)
-    function resolveChallenge(uint256 submissionId, bool submitterWasRight) external onlyOwner {
-        Submission storage submission = submissions[submissionId];
-        require(submission.challenged, "Not challenged");
-        require(!submission.resolved, "Already resolved");
+        // Return stake to submitter
+        IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount);
 
-        submission.resolved = true;
-
-        if (submitterWasRight) {
-            // Submitter wins: gets stake back + 10 USDC from challenger + tokens unlocked
-            ActionToken(actionTokens[submission.actionType]).unlockTokens(submission.submitter, submissionId);
-            IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount + 10e18);
-        } else {
-            // Challenger wins: burn submitter's locked tokens + challenger gets stake back + 5 USDC from submitter
-            ActionToken(actionTokens[submission.actionType]).burnLockedTokens(submission.submitter, submissionId);
-            IERC20(USDC).safeTransfer(submission.challenger, submission.challengerStake + 5e18);
-            submission.tokenMinted = false; // Mark as not minted since tokens were burned
-        }
-
-        // Protocol keeps remaining 5e18 USDC as fee
+        emit VideoApproved(submissionId, submission.submitter);
+        emit TokenMinted(submissionId, submission.submitter);
     }
 
     // Companies buy video access by purchasing tokens

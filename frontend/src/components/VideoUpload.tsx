@@ -1,43 +1,54 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload, Video, AlertCircle, CheckCircle, X, Brain, Zap } from 'lucide-react';
+import { Upload, Video, CheckCircle, X, Brain, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { actionClassifier, ActionClassifier } from '@/services/actionClassifier';
+import { WalrusVideoClient } from '@/lib/walrus-client';
+import { useAccount } from 'wagmi';
 import type { ActionType } from '@/hooks/useHumanOS';
 
 interface VideoUploadProps {
   onVideoUploaded: (hash: string, detectedAction?: string) => void;
-  actionType?: string; // Now optional since we auto-detect
   availableActions: ActionType[];
+  approveUSDCForVideo?: () => Promise<void>;
+  submitVideo?: (actionType: string, videoHash: string) => Promise<void>;
+  isSubmitting?: boolean;
+  isPending?: boolean;
+  isConfirmed?: boolean;
   maxSizeBytes?: number;
   acceptedFormats?: string[];
 }
 
 export const VideoUpload: React.FC<VideoUploadProps> = ({
   onVideoUploaded,
-  actionType,
   availableActions,
+  approveUSDCForVideo,
+  submitVideo,
+  isSubmitting = false,
+  isPending = false,
+  isConfirmed = false,
   maxSizeBytes = 100 * 1024 * 1024, // 100MB
   acceptedFormats = ['video/mp4', 'video/mov', 'video/avi', 'video/webm']
 }) => {
+  const { address } = useAccount();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [videoHash, setVideoHash] = useState<string | null>(null);
+  const [selectedAction, setSelectedAction] = useState<string>("");
   
-  // Action detection state
+  // AI detection state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [detectedAction, setDetectedAction] = useState<string | null>(null);
-  const [detectionConfidence, setDetectionConfidence] = useState<number>(0);
-  const [hasActiveMarket, setHasActiveMarket] = useState<boolean>(false);
-  const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [showManualSelection, setShowManualSelection] = useState(false);
-  const [manualActionType, setManualActionType] = useState<string>("");
+  const [aiConfidence, setAiConfidence] = useState<number>(0);
+  const [aiFailedDetection, setAiFailedDetection] = useState(false);
+  
+  // Transaction flow state
+  const [currentStep, setCurrentStep] = useState<'upload' | 'approve' | 'submit'>('upload');
+  const [transactionProcessed, setTransactionProcessed] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -68,427 +79,361 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     setSelectedFile(file);
     setUploadError(null);
     setVideoHash(null);
-    setAnalysisError(null);
+    setSelectedAction("");
     setDetectedAction(null);
-    setDetectionConfidence(0);
-    setHasActiveMarket(false);
+    setAiConfidence(0);
+    setAiFailedDetection(false);
     
-    // Show manual selection immediately instead of auto-analysis
-    setShowManualSelection(true);
-    toast.info('📹 Video loaded! Please select the action type shown in your video.');
-  };
-
-  const uploadToWalrus = async (file: File): Promise<string> => {
-    // Simulate upload to Walrus
-    // In real implementation, this would use the Walrus client
-    const formData = new FormData();
-    formData.append('file', file);
-
-    // Simulate progress
-    for (let i = 0; i <= 100; i += 10) {
-      setUploadProgress(i);
-      await new Promise(resolve => setTimeout(resolve, 200));
-    }
-
-    // Return mock hash - in real implementation this would be the Walrus blob ID
-    return `walrus_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+    toast.success('Video loaded! You can try AI detection or select manually.');
   };
 
   const analyzeVideo = async (file: File) => {
     setIsAnalyzing(true);
-    setAnalysisError(null);
     
     try {
-      toast.info('🧠 Loading AI model and analyzing video...', { duration: 15000 });
+      toast.info('🧠 Analyzing video with AI...');
       
-      // Try to initialize with extended timeout and better error handling
-      const initPromise = actionClassifier.initialize();
-      const initTimeout = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('AI model loading timeout - this may take a while on first use')), 120000) // 2 minutes
-      );
-      
-      await Promise.race([initPromise, initTimeout]);
-      toast.info('🎯 Model loaded! Analyzing video frames...', { duration: 5000 });
-      
+      await actionClassifier.initialize();
       const result = await actionClassifier.classifyVideo(file, {
-        numFrames: 5, // Use 5 frames for better accuracy
-        confidenceThreshold: 0.25 // Balanced threshold
+        numFrames: 3,
+        confidenceThreshold: 0.3
       });
       
-      if (result.detectedAction) {
+      if (result.detectedAction && ActionClassifier.hasActiveMarket(result.detectedAction, availableActions)) {
         setDetectedAction(result.detectedAction);
-        setDetectionConfidence(result.confidence);
-        
-        // Check if this action has an active market
-        const hasMarket = ActionClassifier.hasActiveMarket(result.detectedAction, availableActions);
-        setHasActiveMarket(hasMarket);
-        
-        if (hasMarket) {
-          toast.success(`✨ AI Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)} (${Math.round(result.confidence * 100)}% confidence)`);
-        } else {
-          toast.warning(`🤖 AI Detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)}, but no active market exists`);
-        }
+        setAiConfidence(result.confidence);
+        setSelectedAction(result.detectedAction);
+        setAiFailedDetection(false);
+        toast.success(`✨ AI detected: ${ActionClassifier.getActionDisplayName(result.detectedAction)}`);
       } else {
-        toast.warning('🤔 AI could not confidently detect a supported action');
-        setAnalysisError('No supported action detected with sufficient confidence. Please try manual selection.');
-        setShowManualSelection(true);
+        setAiFailedDetection(true);
+        toast.warning('🤔 AI could not detect a supported action. Please select manually.');
       }
     } catch (error) {
-      console.error('Video analysis failed:', error);
-      
-      let errorMessage = 'AI analysis failed. ';
-      const showFallback = true;
-      
-      if (error instanceof Error) {
-        if (error.message.includes('timeout')) {
-          errorMessage += 'Model loading timed out. This is normal on first use - please try again or use manual selection.';
-        } else if (error.message.includes('registerBackend') || error.message.includes('WebAssembly')) {
-          errorMessage += 'AI features not supported in this browser. Please use manual selection.';
-        } else if (error.message.includes('fetch') || error.message.includes('network')) {
-          errorMessage += 'Network error loading AI model. Please check your connection or use manual selection.';
-        } else if (error.message.includes('memory')) {
-          errorMessage += 'Not enough memory for AI features. Please close other tabs or use manual selection.';
-        } else {
-          errorMessage += `${error.message}. Please use manual selection.`;
-        }
-      } else {
-        errorMessage += 'Unknown error. Please use manual selection.';
-      }
-      
-      setAnalysisError(errorMessage);
-      toast.error(errorMessage, { duration: 8000 });
-      
-      // Always show manual selection as fallback
-      if (showFallback) {
-        setShowManualSelection(true);
-      }
+      console.error('AI analysis failed:', error);
+      toast.error('AI analysis failed. Please select action manually.');
     } finally {
       setIsAnalyzing(false);
     }
   };
 
-  const handleManualSelection = (actionType: string) => {
-    setManualActionType(actionType);
-    setDetectedAction(actionType);
-    const hasMarket = ActionClassifier.hasActiveMarket(actionType, availableActions);
-    setHasActiveMarket(hasMarket);
-    setShowManualSelection(false);
-    toast.success(`Manual selection: ${ActionClassifier.getActionDisplayName(actionType)}`);
+  const uploadToWalrus = async (file: File): Promise<string> => {
+    if (!address) {
+      throw new Error('Wallet not connected');
+    }
+
+    const walrusClient = new WalrusVideoClient(address);
+    
+    // Upload progress simulation (since Walrus doesn't provide real-time progress)
+    const progressInterval = setInterval(() => {
+      setUploadProgress(prev => {
+        if (prev >= 90) return prev;
+        return prev + Math.random() * 10;
+      });
+    }, 200);
+
+    try {
+      toast.info('📤 Uploading to Walrus decentralized storage...');
+      
+      const response = await walrusClient.upload(file, {
+        epochs: 5, // Store for 5 epochs
+        walletAddress: address,
+        description: `Action video: ${selectedAction}`
+      });
+
+      clearInterval(progressInterval);
+      setUploadProgress(100);
+
+      // Return the actual blob ID from Walrus
+      if (response.newlyCreated) {
+        return response.newlyCreated.blobObject.blobId;
+      } else if (response.alreadyCertified) {
+        return response.alreadyCertified.blobId;
+      } else {
+        throw new Error('Unexpected Walrus response format');
+      }
+    } catch (error) {
+      clearInterval(progressInterval);
+      throw error;
+    }
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
-
-    // Check if we can upload
-    if (!detectedAction || !hasActiveMarket) {
-      toast.error('Cannot upload: No supported action detected or no active market');
+    if (!selectedFile || !selectedAction) {
+      toast.error('Please select both a video file and action type');
       return;
     }
 
-    setIsUploading(true);
-    setUploadProgress(0);
-    setUploadError(null);
+    setTransactionProcessed(false);
 
-    try {
-      const hash = await uploadToWalrus(selectedFile);
-      setVideoHash(hash);
-      onVideoUploaded(hash, detectedAction);
-      toast.success(`Video uploaded successfully! Action: ${ActionClassifier.getActionDisplayName(detectedAction)}`);
-    } catch (error) {
-      const errorMessage = 'Failed to upload video to Walrus';
-      setUploadError(errorMessage);
-      toast.error(errorMessage);
-      console.error('Upload error:', error);
-    } finally {
-      setIsUploading(false);
+    // Always start from upload step when button is clicked
+    if (currentStep === 'upload') {
+      // Step 1: Upload to Walrus
+      setIsUploading(true);
+      setUploadProgress(0);
+      setUploadError(null);
+
+      try {
+        const hash = await uploadToWalrus(selectedFile);
+        setVideoHash(hash);
+        onVideoUploaded(hash, selectedAction);
+        setCurrentStep('approve');
+        toast.success(`✅ Video uploaded to Walrus! Proceeding to approval...`);
+        
+        // Automatically proceed to approve USDC
+        if (approveUSDCForVideo) {
+          await approveUSDCForVideo();
+        }
+      } catch (error) {
+        const errorMessage = 'Failed to upload video to Walrus';
+        setUploadError(errorMessage);
+        toast.error(errorMessage);
+        console.error('Upload error:', error);
+      } finally {
+        setIsUploading(false);
+      }
     }
   };
 
   const handleRemoveFile = () => {
+    // If video was uploaded but not submitted, warn user about orphaned blob
+    if (videoHash && currentStep !== 'upload') {
+      toast.warning('⚠️ Video uploaded but not submitted. Blob will remain in Walrus storage.');
+    }
+    
     setSelectedFile(null);
     setVideoHash(null);
     setUploadProgress(0);
     setUploadError(null);
+    setSelectedAction("");
+    setCurrentStep('upload');
+    setTransactionProcessed(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
 
+  // Handle transaction confirmations
+  useEffect(() => {
+    if (isConfirmed && !transactionProcessed) {
+      setTransactionProcessed(true);
+      
+      if (currentStep === 'approve') {
+        setCurrentStep('submit');
+        toast.success('✅ Deposit approved! Submitting video...');
+        
+        // Automatically proceed to submit video
+        if (submitVideo && videoHash && selectedAction) {
+          submitVideo(selectedAction, videoHash);
+        }
+      } else if (currentStep === 'submit') {
+        toast.success('🎉 Video submitted successfully!');
+        // Reset form immediately after successful submission
+        setSelectedFile(null);
+        setVideoHash(null);
+        setSelectedAction("");
+        setDetectedAction(null);
+        setAiConfidence(0);
+        setAiFailedDetection(false);
+        setUploadProgress(0);
+        setUploadError(null);
+        setCurrentStep('upload');
+        setTransactionProcessed(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      }
+    }
+  }, [isConfirmed, currentStep, transactionProcessed, submitVideo, videoHash, selectedAction]);
 
   const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    const mb = bytes / (1024 * 1024);
+    return `${mb.toFixed(1)} MB`;
   };
 
   return (
-    <Card className="glass card-glow">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Video className="h-5 w-5" />
-          Video Upload
-        </CardTitle>
-        <CardDescription>
-          Upload your action video and select the action type (AI detection optional)
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {!selectedFile ? (
-          <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={acceptedFormats.join(',')}
-              onChange={handleFileSelect}
-              className="hidden"
-            />
-            <div className="space-y-4">
-              <Upload className="h-12 w-12 mx-auto text-muted-foreground" />
+    <div className="space-y-4">
+      {!selectedFile ? (
+        <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={acceptedFormats.join(',')}
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+          <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-3" />
+          <Button 
+            variant="outline" 
+            onClick={() => fileInputRef.current?.click()}
+            className="mb-2"
+          >
+            Choose Video File
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            MP4, MOV, AVI, WebM • Max {Math.round(maxSizeBytes / 1024 / 1024)}MB
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {/* File Info */}
+          <div className="p-3 border border-border/30 rounded-lg">
+            <div className="flex items-center justify-between">
               <div>
-                <Button 
-                  variant="outline" 
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mb-2"
-                >
-                  Choose Video File
-                </Button>
-                <p className="text-sm text-muted-foreground">
-                  Or drag and drop your video here
-                </p>
+                <p className="font-medium text-sm">{selectedFile.name}</p>
+                <p className="text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p>
               </div>
-              <div className="text-xs text-muted-foreground space-y-1">
-                <p>Accepted formats: MP4, MOV, AVI, WebM</p>
-                <p>Maximum size: {Math.round(maxSizeBytes / 1024 / 1024)}MB</p>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {/* File Info */}
-            <div className="p-4 border border-border/30 rounded-lg">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <h4 className="font-medium flex items-center gap-2">
-                    <Video className="h-4 w-4" />
-                    {selectedFile.name}
-                  </h4>
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
-                    <span>{formatFileSize(selectedFile.size)}</span>
-                    <span>{selectedFile.type}</span>
-                  </div>
-                </div>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={handleRemoveFile}
-                  disabled={isUploading}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            {/* Video Preview */}
-            <div className="relative border border-border/30 rounded-lg overflow-hidden">
-              <video
-                ref={videoRef}
-                src={URL.createObjectURL(selectedFile)}
-                className="w-full h-48 object-cover"
-                controls
-                preload="metadata"
-                onLoadedMetadata={() => {
-                  if (videoRef.current) {
-                    videoRef.current.currentTime = 1; // Show first frame
-                  }
-                }}
-              />
-              <div className="absolute top-2 left-2 bg-black/50 text-white px-2 py-1 rounded text-xs">
-                Video Preview
-              </div>
-              
-              {/* AI Analysis Overlay */}
-              {isAnalyzing && (
-                <div className="absolute top-2 right-2 bg-primary/90 text-primary-foreground px-2 py-1 rounded text-xs flex items-center gap-1">
-                  <Brain className="h-3 w-3 animate-pulse" />
-                  Analyzing...
-                </div>
-              )}
-            </div>
-
-            {/* AI Analysis Results */}
-            {detectedAction && (
-              <div className={`p-3 border rounded-lg ${
-                hasActiveMarket 
-                  ? 'bg-success/10 border-success/20' 
-                  : 'bg-warning/10 border-warning/20'
-              }`}>
-                <div className="flex items-center gap-2 mb-2">
-                  <Zap className={`h-4 w-4 ${hasActiveMarket ? 'text-success' : 'text-warning'}`} />
-                  <span className="text-sm font-medium">
-                    AI Detected: {ActionClassifier.getActionDisplayName(detectedAction)}
-                  </span>
-                  <Badge variant="outline" className="text-xs">
-                    {Math.round(detectionConfidence * 100)}% confidence
-                  </Badge>
-                </div>
-                <p className={`text-xs ${
-                  hasActiveMarket ? 'text-success' : 'text-warning'
-                }`}>
-                  {hasActiveMarket 
-                    ? '✅ Ready to upload - this action has an active market!' 
-                    : '⚠️ This action has no active market, video cannot be uploaded'
-                  }
-                </p>
-              </div>
-            )}
-
-            {/* Analysis Error */}
-            {analysisError && (
-              <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
-                <div className="flex items-center gap-2 mb-1">
-                  <AlertCircle className="h-4 w-4 text-warning" />
-                  <span className="text-sm font-medium text-warning">Analysis Issue</span>
-                </div>
-                <p className="text-xs text-muted-foreground">{analysisError}</p>
-              </div>
-            )}
-
-            {/* Manual Selection */}
-            {showManualSelection && (
-              <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Video className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-medium text-primary">Select Action Type</span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => analyzeVideo(selectedFile!)}
-                    disabled={isAnalyzing}
-                    className="text-xs"
-                  >
-                    {isAnalyzing ? (
-                      <>
-                        <Brain className="h-3 w-3 animate-pulse mr-1" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <Brain className="h-3 w-3 mr-1" />
-                        Try AI Detection
-                      </>
-                    )}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Please select the action shown in your video, or try AI detection (experimental):
-                </p>
-                <Select value={manualActionType} onValueChange={handleManualSelection}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select action type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableActions.map((action) => (
-                      <SelectItem key={action.name} value={action.name}>
-                        <div className="flex items-center justify-between w-full">
-                          <span className="capitalize">{ActionClassifier.getActionDisplayName(action.name)}</span>
-                          <Badge variant="outline" className="ml-2">
-                            Available
-                          </Badge>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {/* Upload Progress */}
-            {(isAnalyzing || isUploading) && (
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span>{isAnalyzing ? 'Analyzing with AI...' : 'Uploading to Walrus...'}</span>
-                  <span>{isAnalyzing ? '' : `${uploadProgress}%`}</span>
-                </div>
-                <Progress 
-                  value={isAnalyzing ? undefined : uploadProgress} 
-                  className={`h-2 ${isAnalyzing ? 'animate-pulse' : ''}`} 
-                />
-              </div>
-            )}
-
-            {/* Error Display */}
-            {uploadError && (
-              <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 text-destructive" />
-                <span className="text-sm text-destructive">{uploadError}</span>
-              </div>
-            )}
-
-            {/* Success Display */}
-            {videoHash && (
-              <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
-                <div className="flex items-center gap-2 mb-2">
-                  <CheckCircle className="h-4 w-4 text-success" />
-                  <span className="text-sm font-medium text-success">Upload Successful!</span>
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  <p>Walrus Hash: <code className="bg-muted/20 px-1 rounded">{videoHash}</code></p>
-                </div>
-              </div>
-            )}
-
-            {/* Upload Button */}
-            {!videoHash && (
-              <Button
-                onClick={handleUpload}
-                disabled={isUploading || isAnalyzing || !detectedAction || !hasActiveMarket}
-                className="w-full"
-                variant="glow"
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={handleRemoveFile}
+                disabled={isUploading}
               >
-                {isAnalyzing ? 'Analyzing...' : 
-                 isUploading ? 'Uploading...' : 
-                 !detectedAction ? 'Waiting for AI Analysis...' :
-                 !hasActiveMarket ? 'No Active Market' :
-                 `Upload ${ActionClassifier.getActionDisplayName(detectedAction)}`}
+                <X className="h-4 w-4" />
               </Button>
-            )}
-          </div>
-        )}
-
-        {/* Video Requirements */}
-        <div className="p-4 bg-muted/20 rounded-lg border border-primary/20">
-          <h5 className="font-medium text-primary mb-2 flex items-center gap-2">
-            <Video className="h-4 w-4" />
-            Video Requirements:
-          </h5>
-          <ul className="text-xs text-muted-foreground space-y-1">
-            <li>• Supported actions: <strong>capping bottle</strong>, <strong>uncapping pen</strong>, <strong>using mouse</strong></li>
-            <li>• Person must be clearly visible performing the action</li>
-            <li>• Video should be well-lit and high quality</li>
-            <li>• Duration should be between 3-30 seconds</li>
-            <li>• Action should be the main focus of the video</li>
-            <li>• Select the correct action type before uploading</li>
-          </ul>
-        </div>
-
-        {/* Stake Warning */}
-        <div className="p-4 bg-primary/10 border border-primary/20 rounded-lg">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="h-4 w-4 text-primary mt-0.5" />
-            <div className="text-xs">
-              <p className="font-medium text-primary mb-1">Stake Required: 10 USDC</p>
-              <p className="text-muted-foreground">
-                Your stake will be returned after the 24-hour challenge period if no valid challenges are made.
-                If your video is successfully challenged, you may lose part or all of your stake.
-              </p>
             </div>
           </div>
+
+          {/* Video Preview */}
+          <div className="relative border border-border/30 rounded-lg overflow-hidden bg-black">
+            <video
+              ref={videoRef}
+              src={URL.createObjectURL(selectedFile)}
+              className="w-full h-48 object-contain"
+              controls
+              preload="metadata"
+              onLoadedMetadata={() => {
+                if (videoRef.current) {
+                  videoRef.current.currentTime = 1; // Show first frame
+                }
+              }}
+            />
+            <div className="absolute top-2 left-2 bg-black/70 text-white px-2 py-1 rounded text-xs">
+              Preview
+            </div>
+          </div>
+
+          {/* AI Detection Result */}
+          {detectedAction && (
+            <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
+              <div className="flex items-center gap-2">
+                <Zap className="h-4 w-4 text-success" />
+                <span className="text-sm font-medium">
+                  AI detected: {ActionClassifier.getActionDisplayName(detectedAction)}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  ({Math.round(aiConfidence * 100)}% confidence)
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* AI Failed Detection Warning */}
+          {aiFailedDetection && (
+            <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
+              <div className="flex items-start gap-2">
+                <span className="text-lg">🤔</span>
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-warning mb-1">
+                    AI could not detect a supported action. Please select manually.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    ⚠️ Warning: If you upload a video that doesn't clearly show the selected action, your submission may be denied and you could lose your deposit.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Action Selection */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">Select Action Type</label>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => analyzeVideo(selectedFile!)}
+                disabled={isAnalyzing}
+                className="text-xs"
+              >
+                {isAnalyzing ? (
+                  <>
+                    <Brain className="h-3 w-3 animate-pulse mr-1" />
+                    Analyzing...
+                  </>
+                ) : (
+                  <>
+                    <Brain className="h-3 w-3 mr-1" />
+                    AI Detect
+                  </>
+                )}
+              </Button>
+            </div>
+            <Select value={selectedAction} onValueChange={setSelectedAction}>
+              <SelectTrigger>
+                <SelectValue placeholder="What action is shown in your video?" />
+              </SelectTrigger>
+              <SelectContent>
+                {availableActions.map((action) => (
+                  <SelectItem key={action.name} value={action.name}>
+                    <span className="capitalize">{ActionClassifier.getActionDisplayName(action.name)}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Upload Progress */}
+          {isUploading && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span>Uploading...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <Progress value={uploadProgress} className="h-2" />
+            </div>
+          )}
+
+          {/* Error Display */}
+          {uploadError && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
+              {uploadError}
+            </div>
+          )}
+
+          {/* Success Display */}
+          {videoHash && (
+            <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
+              <div className="flex items-center gap-2 mb-2">
+                <CheckCircle className="h-4 w-4 text-success" />
+                <span className="text-sm font-medium text-success">
+                  {submitVideo ? 'Video Submitted!' : 'Uploaded to Walrus!'}
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                <p>Blob ID: <code className="bg-muted/20 px-1 rounded">{videoHash}</code></p>
+                <p className="mt-1">✨ Your video is now stored on decentralized storage and can be viewed by others!</p>
+              </div>
+            </div>
+          )}
+
+          {/* Upload/Submit Button */}
+          {currentStep === 'upload' && (
+            <Button
+              onClick={handleUpload}
+              disabled={isUploading || isPending || isSubmitting || !selectedAction}
+              className="w-full"
+              variant="glow"
+            >
+              {isUploading || isPending || isSubmitting 
+                ? (currentStep === 'upload' ? 'Uploading & Processing...' : 
+                   currentStep === 'approve' ? 'Approving Deposit...' : 'Submitting Video...') 
+                : 'Upload & Submit Video'
+              }
+            </Button>
+          )}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 };

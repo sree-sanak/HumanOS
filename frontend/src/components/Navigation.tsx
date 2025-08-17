@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { AuthButton } from "@/components/AuthButton";
 import { NetworkSwitcher } from "@/components/NetworkSwitcher";
-import { Users, Building2, Shield, Flag } from "lucide-react";
+import { Users, Building2, Shield } from "lucide-react";
 
 export const Navigation: React.FC = () => {
   const location = useLocation();
@@ -12,7 +12,6 @@ export const Navigation: React.FC = () => {
   const navItems = [
     { to: "/creators", label: "Creators", icon: Users },
     { to: "/companies", label: "Companies", icon: Building2 },
-    { to: "/challenges", label: "Challenges", icon: Flag },
     { to: "/admin", label: "Admin", icon: Shield }
   ];
 
