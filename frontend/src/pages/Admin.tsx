@@ -117,6 +117,67 @@ const Admin = () => {
     await withdrawProtocolFees();
   };
 
+  const handleDownloadVideo = async (videoHash: string, submissionId: number) => {
+    try {
+      // Fetch directly to check content type and handle potential Base64 encoding
+      const response = await fetch(`https://aggregator.walrus-testnet.walrus.space/v1/blobs/${videoHash}`);
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch video: ${response.status}`);
+      }
+
+      const contentType = response.headers.get('content-type');
+      let videoBytes: Uint8Array;
+
+      if (contentType?.includes('text') || contentType?.includes('json')) {
+        // If it's text, it might be base64 encoded
+        const textData = await response.text();
+        try {
+          // Try to decode as base64
+          const binaryString = atob(textData.trim());
+          videoBytes = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            videoBytes[i] = binaryString.charCodeAt(i);
+          }
+        } catch (base64Error) {
+          console.error('Failed to decode as base64:', base64Error);
+          // If base64 decoding fails, treat as raw bytes
+          const encoder = new TextEncoder();
+          videoBytes = encoder.encode(textData);
+        }
+      } else {
+        // If it's binary data, use it directly
+        const arrayBuffer = await response.arrayBuffer();
+        videoBytes = new Uint8Array(arrayBuffer);
+      }
+
+      // Create blob and download
+      const videoBlob = new Blob([videoBytes], { type: 'video/mp4' });
+      const url = URL.createObjectURL(videoBlob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `submission-${submissionId}-video.mp4`;
+
+      // Trigger download
+      document.body.appendChild(link);
+      link.click();
+
+      // Cleanup
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      // Success notification
+      const toast = (await import('sonner')).toast;
+      toast.success('Video download started successfully!');
+
+    } catch (error) {
+      console.error('Error downloading video:', error);
+      const toast = (await import('sonner')).toast;
+      toast.error('Failed to download video. Please try again.');
+    }
+  };
+
   if (!authenticated) {
     return (
       <div className="container mx-auto px-6 pt-24 pb-12">
@@ -184,10 +245,6 @@ const Admin = () => {
             >
               <Download className="h-4 w-4 mr-2" />
               {isPending || isConfirming ? 'Processing...' : 'Withdraw Fees'}
-            </Button>
-            <Button variant="outline">
-              <TrendingUp className="h-4 w-4 mr-2" />
-              View Analytics
             </Button>
           </div>
         </CardContent>
@@ -284,9 +341,16 @@ const Admin = () => {
                             <X className="h-3 w-3 mr-1" />
                             {isPending || isConfirming ? 'Processing...' : 'Deny'}
                           </Button>
-                          <Button variant="outline" size="sm">
-                            <Eye className="h-3 w-3 mr-1" />
-                            Review Video
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDownloadVideo(submission.videoHash, submission.submissionId);
+                            }}
+                          >
+                            <Download className="h-3 w-3 mr-1" />
+                            Download Video
                           </Button>
                         </div>
                       </div>
