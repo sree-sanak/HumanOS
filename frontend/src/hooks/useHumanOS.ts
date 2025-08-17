@@ -83,6 +83,7 @@ export const useHumanOS = () => {
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
   const [pendingChallenges, setPendingChallenges] = useState<Submission[]>([]);
+  const [userTokenBalances, setUserTokenBalances] = useState<Record<string, string>>({});
   const [requestCache] = useState(new Map());
   const [isLoadingActionTypes, setIsLoadingActionTypes] = useState(false);
   const [isLoadingSubmissions, setIsLoadingSubmissions] = useState(false);
@@ -425,6 +426,66 @@ export const useHumanOS = () => {
       return '0';
     }
   }, [humanOSAddress]);
+
+  // Get user's token balance for a specific action token
+  const getUserTokenBalance = useCallback(async (actionType: string, userAddress: string) => {
+    if (!humanOSAddress || !userAddress) return '0';
+    
+    try {
+      // Get the token address for this action type
+      const tokenAddress = await retryWithBackoff(() => 
+        readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'actionTokens',
+          args: [actionType],
+        })
+      );
+
+      if (!tokenAddress || tokenAddress === '0x0000000000000000000000000000000000000000') {
+        return '0';
+      }
+
+      // Get the balance from the action token contract
+      const balance = await retryWithBackoff(() => 
+        readContract(config, {
+          address: tokenAddress as `0x${string}`,
+          abi: ActionTokenABI.abi,
+          functionName: 'balanceOf',
+          args: [userAddress],
+        })
+      );
+
+      return formatUnits(balance as bigint, 18); // Action tokens have 18 decimals
+    } catch (error) {
+      console.error(`Error getting token balance for ${actionType}:`, error);
+      return '0';
+    }
+  }, [humanOSAddress]);
+
+  // Load all user's token balances
+  const loadUserTokenBalances = useCallback(async () => {
+    if (!address || actionTypes.length === 0) return;
+    
+    try {
+      const balances: Record<string, string> = {};
+      
+      // Get balances for all action types in parallel
+      const balancePromises = actionTypes.map(async (actionType) => {
+        const balance = await getUserTokenBalance(actionType.name, address);
+        return { actionType: actionType.name, balance };
+      });
+      
+      const results = await Promise.all(balancePromises);
+      results.forEach(({ actionType, balance }) => {
+        balances[actionType] = balance;
+      });
+      
+      setUserTokenBalances(balances);
+    } catch (error) {
+      console.error('Error loading user token balances:', error);
+    }
+  }, [address, actionTypes, getUserTokenBalance]);
 
   // Get funding amount from liquidity pool reserves
   const getFundingAmount = useCallback(async (actionType: string) => {
@@ -808,13 +869,22 @@ export const useHumanOS = () => {
   }, [address, nextSubmissionId, humanOSAddress]);
 
   useEffect(() => {
+    if (address && actionTypes.length > 0) {
+      loadUserTokenBalances();
+    }
+  }, [address, actionTypes, loadUserTokenBalances]);
+
+  useEffect(() => {
     if (isConfirmed) {
       // Reload data after successful transaction
       loadActionTypes();
       loadUserSubmissions();
       loadAllSubmissions();
+      if (address) {
+        loadUserTokenBalances();
+      }
     }
-  }, [isConfirmed]);
+  }, [isConfirmed, address, loadUserTokenBalances]);
 
   return {
     // State
@@ -822,6 +892,7 @@ export const useHumanOS = () => {
     userSubmissions,
     allSubmissions,
     pendingChallenges,
+    userTokenBalances,
     usdcBalance: formattedUSDCBalance,
     
     // Loading states
@@ -850,6 +921,7 @@ export const useHumanOS = () => {
     getTokenPrice,
     loadUserSubmissions,
     loadActionTypes,
+    loadUserTokenBalances,
   };
 };
 

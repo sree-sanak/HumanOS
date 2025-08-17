@@ -32,6 +32,8 @@ const Creators = () => {
     actionTypes,
     usdcBalance,
     userSubmissions,
+    userTokenBalances,
+    getTokenPrice,
     approveUSDCForVideo,
     submitVideo,
     claimToken,
@@ -50,8 +52,24 @@ const Creators = () => {
     const pendingSubmissions = userSubmissions.filter(s => !s.processed).length;
     const successRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
     
-    // Calculate total earned (1 token per approved submission, roughly equivalent to token price)
-    const totalEarned = approvedSubmissions > 0 ? (approvedSubmissions * 10).toFixed(2) : "0.00"; // Rough estimate
+    // Calculate total earned based on actual token balances and current market prices
+    const calculateTotalEarned = () => {
+      let totalValue = 0;
+      
+      // For each action type, multiply the user's token balance by the current token price
+      actionTypes.forEach(actionType => {
+        const balance = parseFloat(userTokenBalances[actionType.name] || '0');
+        const price = parseFloat(actionType.price || '0');
+        
+        if (balance > 0 && price > 0) {
+          totalValue += balance * price;
+        }
+      });
+      
+      return totalValue.toFixed(2);
+    };
+    
+    const totalEarned = calculateTotalEarned();
     
     return [
       { label: "Total Earned", value: `$${totalEarned}`, icon: DollarSign, color: "text-success" },
