@@ -2,6 +2,7 @@
 pragma solidity ^0.8.28;
 
 import "./ActionToken.sol";
+import "./UMAVideoVerifier.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
@@ -15,6 +16,7 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     using SafeERC20 for IERC20;
 
     address public immutable USDC;
+    UMAVideoVerifier public umaVerifier;
 
     IUniswapV2Factory public immutable uniswapFactory;
     IUniswapV2Router02 public immutable uniswapRouter;
@@ -30,6 +32,7 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     uint256 public nextSubmissionId;
 
     struct Submission {
+<<<<<<< Updated upstream
         address submitter;
         uint256 stakeAmount;
         uint256 submissionTime;
@@ -37,6 +40,20 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         string videoHash;
         bool approved;
         bool processed;
+=======
+        address submitter;        // 20 bytes
+        address challenger;       // 20 bytes + 12 bytes padding = 32 bytes slot
+        uint256 stakeAmount;      // 32 bytes slot
+        uint256 challengeDeadline; // 32 bytes slot
+        uint256 challengerStake;  // 32 bytes slot
+        string actionType;        // dynamic
+        string videoHash;         // dynamic
+        bool challenged;          // 1 byte
+        bool resolved;            // 1 byte
+        bool tokenMinted;         // 1 byte
+        bool umaAsserted;         // 1 byte
+        bool umaResolved;         // 1 byte + 27 bytes padding = 32 bytes slot
+>>>>>>> Stashed changes
     }
 
     uint256 public constant SUBMITTER_STAKE = 10e18; // 10 USDC
@@ -49,6 +66,8 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     event VideoDenied(uint256 submissionId, address submitter);
     event TokenMinted(uint256 submissionId, address recipient);
     event VideoPurchased(string actionType, address buyer, uint256 amount);
+    event UMAAssertionMade(uint256 submissionId, bytes32 assertionId);
+    event UMAResolutionReceived(uint256 submissionId, bool isValid);
 
     constructor(address _uniswapFactory, address _uniswapRouter, address _usdc) Ownable(msg.sender) {
         uniswapFactory = IUniswapV2Factory(_uniswapFactory);
@@ -105,16 +124,70 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
             actionType: actionType,
             videoHash: videoHash,
             stakeAmount: SUBMITTER_STAKE,
+<<<<<<< Updated upstream
             submissionTime: block.timestamp,
             approved: false,
             processed: false
+=======
+            challengeDeadline: block.timestamp + CHALLENGE_PERIOD,
+            challenged: false,
+            challenger: address(0),
+            challengerStake: 0,
+            resolved: false,
+            tokenMinted: true, // Mark as minted since we mint immediately
+            umaAsserted: false,
+            umaResolved: false
+>>>>>>> Stashed changes
         });
 
         emit VideoSubmitted(submissionId, msg.sender, actionType);
     }
 
+<<<<<<< Updated upstream
     // Admin approves a video submission
     function approveSubmission(uint256 submissionId) external onlyOwner {
+=======
+    // Assert video validity through UMA oracle
+    function assertVideoWithUMA(uint256 submissionId) external whenNotPaused {
+        Submission storage submission = submissions[submissionId];
+        require(submission.submitter == msg.sender, "Not your submission");
+        require(!submission.umaAsserted, "Already asserted with UMA");
+        require(!submission.challenged, "Already challenged");
+        require(submission.tokenMinted, "Token not minted");
+        require(address(umaVerifier) != address(0), "UMA verifier not set");
+
+        submission.umaAsserted = true;
+
+        // Assert video validity through UMA
+        bytes32 assertionId = umaVerifier.assertVideoValidity(
+            submissionId,
+            submission.videoHash,
+            submission.actionType,
+            msg.sender
+        );
+
+        emit UMAAssertionMade(submissionId, assertionId);
+    }
+
+    // Challenge a video submission through UMA
+    function challengeSubmissionUMA(uint256 submissionId) external whenNotPaused {
+        Submission storage submission = submissions[submissionId];
+        require(submission.umaAsserted, "Not asserted with UMA");
+        require(!submission.umaResolved, "UMA already resolved");
+        require(address(umaVerifier) != address(0), "UMA verifier not set");
+
+        // Challenge through UMA verifier
+        umaVerifier.disputeVideoAssertion(submissionId, msg.sender);
+        
+        submission.challenged = true;
+        submission.challenger = msg.sender;
+
+        emit VideoChallenged(submissionId, msg.sender);
+    }
+
+    // Challenge a video submission (legacy method)
+    function challengeSubmission(uint256 submissionId) external whenNotPaused {
+>>>>>>> Stashed changes
         Submission storage submission = submissions[submissionId];
         require(!submission.processed, "Already processed");
 
@@ -157,8 +230,52 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
         // Mint 1 action token to submitter
         ActionToken(actionTokens[submission.actionType]).mint(submission.submitter, 1e18);
 
+<<<<<<< Updated upstream
         // Return stake to submitter
         IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount);
+=======
+    // Callback from UMA when assertion is resolved
+    function umaResolutionCallback(uint256 submissionId, bool isValid) external {
+        require(msg.sender == address(umaVerifier), "Only UMA verifier can callback");
+        
+        Submission storage submission = submissions[submissionId];
+        require(submission.umaAsserted, "Not asserted with UMA");
+        require(!submission.umaResolved, "Already resolved");
+        
+        submission.umaResolved = true;
+        submission.resolved = true;
+        
+        if (isValid) {
+            // Video is valid: unlock tokens for submitter
+            ActionToken(actionTokens[submission.actionType]).unlockTokens(submission.submitter, submissionId);
+            // Return stake to submitter
+            IERC20(USDC).safeTransfer(submission.submitter, submission.stakeAmount);
+        } else {
+            // Video is invalid: burn tokens and forfeit stake
+            ActionToken(actionTokens[submission.actionType]).burnLockedTokens(submission.submitter, submissionId);
+            submission.tokenMinted = false;
+            // Stake goes to protocol (remains in contract)
+        }
+        
+        emit UMAResolutionReceived(submissionId, isValid);
+    }
+    
+    // Settle UMA assertion if time has passed
+    function settleUMAAssertion(uint256 submissionId) external {
+        Submission storage submission = submissions[submissionId];
+        require(submission.umaAsserted, "Not asserted with UMA");
+        require(!submission.umaResolved, "Already resolved");
+        require(address(umaVerifier) != address(0), "UMA verifier not set");
+        
+        umaVerifier.settleAssertion(submissionId);
+    }
+
+    // Resolve challenge (manual for MVP)
+    function resolveChallenge(uint256 submissionId, bool submitterWasRight) external onlyOwner {
+        Submission storage submission = submissions[submissionId];
+        require(submission.challenged, "Not challenged");
+        require(!submission.resolved, "Already resolved");
+>>>>>>> Stashed changes
 
         emit VideoApproved(submissionId, submission.submitter);
         emit TokenMinted(submissionId, submission.submitter);
@@ -203,6 +320,11 @@ contract HumanOS is ReentrancyGuard, Pausable, Ownable {
     function withdrawProtocolFees() external onlyOwner {
         uint256 balance = IERC20(USDC).balanceOf(address(this));
         IERC20(USDC).safeTransfer(owner(), balance);
+    }
+
+    // Set UMA verifier address
+    function setUMAVerifier(address _umaVerifier) external onlyOwner {
+        umaVerifier = UMAVideoVerifier(_umaVerifier);
     }
 
     // Emergency pause/unpause functions

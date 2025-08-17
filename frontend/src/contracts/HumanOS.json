@@ -151,6 +151,44 @@
       "inputs": [
         {
           "indexed": false,
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "assertionId",
+          "type": "bytes32"
+        }
+      ],
+      "name": "UMAAssertionMade",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "bool",
+          "name": "isValid",
+          "type": "bool"
+        }
+      ],
+      "name": "UMAResolutionReceived",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
           "internalType": "address",
           "name": "account",
           "type": "address"
@@ -345,7 +383,11 @@
           "type": "uint256"
         }
       ],
+<<<<<<< Updated upstream
       "name": "approveSubmission",
+=======
+      "name": "assertVideoWithUMA",
+>>>>>>> Stashed changes
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -358,6 +400,7 @@
           "type": "uint256"
         }
       ],
+<<<<<<< Updated upstream
       "name": "claimApproval",
       "outputs": [],
       "stateMutability": "nonpayable",
@@ -372,6 +415,9 @@
         }
       ],
       "name": "denySubmission",
+=======
+      "name": "challengeSubmission",
+>>>>>>> Stashed changes
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -379,6 +425,22 @@
     {
       "inputs": [
         {
+<<<<<<< Updated upstream
+=======
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        }
+      ],
+      "name": "challengeSubmissionUMA",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+>>>>>>> Stashed changes
           "internalType": "string",
           "name": "actionType",
           "type": "string"
@@ -512,6 +574,53 @@
       "inputs": [
         {
           "internalType": "uint256",
+<<<<<<< Updated upstream
+=======
+          "name": "submissionId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bool",
+          "name": "submitterWasRight",
+          "type": "bool"
+        }
+      ],
+      "name": "resolveChallenge",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "_umaVerifier",
+          "type": "address"
+        }
+      ],
+      "name": "setUMAVerifier",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        }
+      ],
+      "name": "settleUMAAssertion",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+>>>>>>> Stashed changes
           "name": "",
           "type": "uint256"
         }
@@ -552,6 +661,16 @@
           "internalType": "bool",
           "name": "processed",
           "type": "bool"
+        },
+        {
+          "internalType": "bool",
+          "name": "umaAsserted",
+          "type": "bool"
+        },
+        {
+          "internalType": "bool",
+          "name": "umaResolved",
+          "type": "bool"
         }
       ],
       "stateMutability": "view",
@@ -586,6 +705,37 @@
       "name": "transferOwnership",
       "outputs": [],
       "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bool",
+          "name": "isValid",
+          "type": "bool"
+        }
+      ],
+      "name": "umaResolutionCallback",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "umaVerifier",
+      "outputs": [
+        {
+          "internalType": "contract UMAVideoVerifier",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
       "type": "function"
     },
     {

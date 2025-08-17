@@ -11,6 +11,7 @@
       "HumanOS": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
     }
   },
+<<<<<<< Updated upstream
   "hederaTestnet": {
     "chainId": 296,
     "timestamp": "2025-08-17T05:49:35.916Z",
@@ -33,6 +34,32 @@
       "UniswapV2Factory": "0x361234196DFafFd76bd4e6D00Ca2febA5fAaD19f",
       "UniswapV2Router02": "0x8eDd9EB66bD3C5F0347b392473f1c895fF076AcF",
       "HumanOS": "0x6Df5129261F090365D4F63Eead63eF4cc60222A6"
+=======
+  "flowTestnet": {
+    "chainId": 545,
+<<<<<<< Updated upstream
+    "timestamp": "2025-08-16T23:00:49.234Z",
+    "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
+    "contracts": {
+      "MockUSDC": "0xCd9B5E46D1639FC9632506bDcd7776926666E574",
+      "WETH": "0xf32Ae8405B18750573a8754f7524cBe44f407D4A",
+      "UniswapV2Factory": "0xDb78BE5E8B4F935B95b070d9A4363a845Af089B1",
+      "UniswapV2Router02": "0x26f33281634949Db9A4F5265D455Eef31eFc34C1",
+      "HumanOS": "0xB2fCD39540A8ac7f369a08AA839639bbf2e2bfe7"
+=======
+    "timestamp": "2025-08-16T22:44:00.842Z",
+    "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
+    "contracts": {
+      "MockUSDC": "0x8859B286Ce716604d282eDd9C78A98c4c39B11D6",
+      "MockUMA": "0x80b2335D70a4BDE04076ca27Fc901c30d364Fa59",
+      "MockOptimisticOracle": "0x465d63c51D3d93B7a6dEcFC3d6573D250595621E",
+      "UMAVideoVerifier": "0x9AA1c30E86486718143D3CEa9F3d111d0940382B",
+      "WETH": "0x221E6595195cfAFb5D018A09AF28E02fea108a5d",
+      "UniswapV2Factory": "0x5e19441616b44DD194Ba33E9a3A9619Cd2b39d29",
+      "UniswapV2Router02": "0x3c8E2CbfcA39338d1c6dE0db9BEC72A5952f6453",
+      "HumanOS": "0x824D4858bB3Ba919a7a82F44D16fF22E3DeD5371"
+>>>>>>> Stashed changes
+>>>>>>> Stashed changes
     }
   }
 }

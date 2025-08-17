@@ -6,7 +6,10 @@ function getContractPath(contractName: string): string {
   const paths: { [key: string]: string } = {
     'HumanOS': '',
     'ActionToken': '',
+    'UMAVideoVerifier': '',
     'MockUSDC': 'mocks',
+    'MockUMA': 'uma_mocks',
+    'MockOptimisticOracle': 'uma_mocks',
     'WETH': 'uniswap_contracts',
     'UniswapV2Factory': 'uniswap_contracts',
     'UniswapV2Router02': 'uniswap_contracts'
@@ -85,6 +88,7 @@ async function main() {
   console.log(`📝 Deployer: ${deployer.address}`);
   console.log(`💰 Balance: ${ethers.formatEther(await ethers.provider.getBalance(deployer.address))} ETH`);
 
+<<<<<<< Updated upstream
   // Define which action types will have video submissions (first 2)
   const actionTypesToSubmit = ["cap_bottle", "uncap_pen"];
   
@@ -92,6 +96,9 @@ async function main() {
   const videoHashes = await uploadVideosToWalrus(deployer.address, actionTypesToSubmit);
 
   // Deploy all contracts (MockUSDC, WETH, UniswapV2Factory, UniswapV2Router02, HumanOS)
+=======
+  // Deploy all contracts (MockUSDC, UMA mocks, WETH, UniswapV2Factory, UniswapV2Router02, UMAVideoVerifier, HumanOS)
+>>>>>>> Stashed changes
   console.log("\n📦 Deploying contracts...");
 
   const MockUSDC = await ethers.getContractFactory("MockUSDC");
@@ -99,6 +106,19 @@ async function main() {
   await mockUSDC.waitForDeployment();
   const mockUSDCAddress = await mockUSDC.getAddress();
   console.log(`✅ MockUSDC: ${mockUSDCAddress}`);
+
+  // Deploy UMA Mock contracts
+  const MockUMA = await ethers.getContractFactory("MockUMA");
+  const mockUMA = await MockUMA.deploy();
+  await mockUMA.waitForDeployment();
+  const mockUMAAddress = await mockUMA.getAddress();
+  console.log(`✅ MockUMA: ${mockUMAAddress}`);
+
+  const MockOptimisticOracle = await ethers.getContractFactory("MockOptimisticOracle");
+  const mockOptimisticOracle = await MockOptimisticOracle.deploy();
+  await mockOptimisticOracle.waitForDeployment();
+  const mockOptimisticOracleAddress = await mockOptimisticOracle.getAddress();
+  console.log(`✅ MockOptimisticOracle: ${mockOptimisticOracleAddress}`);
 
   const WETH = await ethers.getContractFactory("WETH");
   const weth = await WETH.deploy();
@@ -118,11 +138,27 @@ async function main() {
   const routerAddress = await router.getAddress();
   console.log(`✅ UniswapV2Router02: ${routerAddress}`);
 
+  // Deploy UMAVideoVerifier
+  const UMAVideoVerifier = await ethers.getContractFactory("UMAVideoVerifier");
+  const umaVideoVerifier = await UMAVideoVerifier.deploy(
+    mockOptimisticOracleAddress,
+    mockUSDCAddress,
+    ethers.ZeroAddress // Will be set after HumanOS deployment
+  );
+  await umaVideoVerifier.waitForDeployment();
+  const umaVideoVerifierAddress = await umaVideoVerifier.getAddress();
+  console.log(`✅ UMAVideoVerifier: ${umaVideoVerifierAddress}`);
+
   const HumanOS = await ethers.getContractFactory("HumanOS");
   const humanOS = await HumanOS.deploy(factoryAddress, routerAddress, mockUSDCAddress);
   await humanOS.waitForDeployment();
   const humanOSAddress = await humanOS.getAddress();
   console.log(`✅ HumanOS: ${humanOSAddress}`);
+
+  // Connect UMAVideoVerifier to HumanOS
+  await umaVideoVerifier.setHumanOS(humanOSAddress);
+  await humanOS.setUMAVerifier(umaVideoVerifierAddress);
+  console.log(`🔗 Connected UMA verifier to HumanOS`);
 
   // Save addresses to frontend deployments.json file
   const fs = require('fs');
@@ -150,6 +186,9 @@ async function main() {
     deployer: deployer.address,
     contracts: {
       MockUSDC: mockUSDCAddress,
+      MockUMA: mockUMAAddress,
+      MockOptimisticOracle: mockOptimisticOracleAddress,
+      UMAVideoVerifier: umaVideoVerifierAddress,
       WETH: wethAddress,
       UniswapV2Factory: factoryAddress,
       UniswapV2Router02: routerAddress,
@@ -170,8 +209,13 @@ async function main() {
     // deployments.json already saved to frontend location
 
     // Copy contract ABIs to frontend
+<<<<<<< Updated upstream
     const contractsToCopy = ['HumanOS', 'ActionToken', 'MockUSDC', 'WETH', 'UniswapV2Factory', 'UniswapV2Router02'];
 
+=======
+    const contractsToCopy = ['HumanOS', 'ActionToken', 'UMAVideoVerifier', 'MockUSDC', 'MockUMA', 'MockOptimisticOracle', 'WETH', 'UniswapV2Factory', 'UniswapV2Router02'];
+    
+>>>>>>> Stashed changes
     contractsToCopy.forEach(contractName => {
       const subPath = getContractPath(contractName);
       const artifactPath = subPath
@@ -261,6 +305,7 @@ async function main() {
     }
   }
 
+<<<<<<< Updated upstream
   // Approve one submission as admin (as requested)
   console.log("\n👨‍💼 Approving first submission as admin...");
   try {
@@ -271,6 +316,29 @@ async function main() {
     console.log(`✅ Approved submission ${submissionId} - ActionToken minted to submitter`);
   } catch (error) {
     console.log(`❌ Failed to approve submission: ${error instanceof Error ? error.message : 'Unknown error'}`);
+=======
+  // Give deployer some UMA tokens for UMA bond payments
+  await mockUMA.mint(deployer.address, ethers.parseUnits("1000", 18)); // 1000 UMA tokens
+  console.log(`✅ Minted UMA tokens for UMA oracle testing`);
+
+  // Demonstrate UMA assertion for one submission
+  console.log("\n🔮 Demonstrating UMA oracle integration...");
+  
+  // Approve UMA verifier to spend USDC for bonds (50 USDC per assertion)
+  const umaBondAmount = ethers.parseUnits("50", 18); 
+  await mockUSDC.approve(umaVideoVerifierAddress, umaBondAmount);
+  
+  // Assert validity of first video submission through UMA
+  try {
+    const firstSubmissionId = 0; // First submission ID
+    const tx = await humanOS.assertVideoWithUMA(firstSubmissionId);
+    await tx.wait();
+    console.log(`  ✅ UMA assertion made for submission ${firstSubmissionId}`);
+    console.log(`  🕒 Assertion will resolve automatically after 2 hours if not disputed`);
+    console.log(`  ⚡ For testing: anyone can dispute within 30 minutes for quick resolution`);
+  } catch (error) {
+    console.log(`  ⚠️ UMA assertion demo skipped: ${error instanceof Error ? error.message : 'Unknown error'}`);
+>>>>>>> Stashed changes
   }
 
   console.log("\n💾 System seeded successfully!");
@@ -281,6 +349,7 @@ async function main() {
   console.log(`  • Total funding: ${ethers.formatUnits(totalFunding, 18)} USDC`);
   console.log(`  • Videos will be claimable after 24-hour challenge period`);
   console.log(`  • Action type "${actionTypes[2].name}" has no submissions (available for creators)`);
+  console.log(`  • 🔮 UMA oracle integration ready for decentralized dispute resolution`);
 
 }
 

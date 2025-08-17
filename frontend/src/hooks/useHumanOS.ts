@@ -733,6 +733,7 @@ export const useHumanOS = () => {
       const totalSubmissions = Number(nextSubmissionId) || 0;
 
       // Use larger batches and parallel processing for better performance
+      let allBatchResults: any[] = [];
       if (totalSubmissions > 0) {
         const BATCH_SIZE = 20; // Increased batch size
         console.log(`Loading ${totalSubmissions} submissions in parallel batches of ${BATCH_SIZE}...`);
@@ -759,12 +760,12 @@ export const useHumanOS = () => {
         }
         
         // Wait for all batches to complete
-        const allBatchResults = await Promise.all(batchPromises);
+        allBatchResults = await Promise.all(batchPromises);
         
         // Process results
         allBatchResults.flat().forEach((submission) => {
-          if (submission && submission[5]) {
-            actionTypesSet.add(submission[5]); // actionType is at index 5
+          if (submission && submission[3]) { // actionType is at index 3, not 5
+            actionTypesSet.add(submission[3]);
           }
         });
       }
@@ -830,9 +831,9 @@ export const useHumanOS = () => {
             getFundingAmount(actionTypeName),
           ]);
 
-          // Count videos from already loaded submissions data
-          const totalVideos = allSubmissions.filter(sub => 
-            sub.actionType === actionTypeName && sub.tokenMinted && !sub.challenged
+          // Count videos from current batch results instead of allSubmissions
+          const totalVideos = allBatchResults.flat().filter(submission => 
+            submission && submission[3] === actionTypeName && submission[5] && submission[6] // approved && processed
           ).length;
 
           if (tokenAddress && tokenAddress !== '0x0000000000000000000000000000000000000000') {
@@ -990,8 +991,8 @@ export const useHumanOS = () => {
 
   useEffect(() => {
     if (humanOSAddress && nextSubmissionId) {
-      loadActionTypes();
       loadAllSubmissions();
+      loadActionTypes();
     }
   }, [nextSubmissionId, humanOSAddress]);
 

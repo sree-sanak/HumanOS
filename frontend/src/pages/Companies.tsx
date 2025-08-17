@@ -1,4 +1,12 @@
+<<<<<<< Updated upstream
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
+=======
+<<<<<<< Updated upstream
+import React, { useState, useMemo, useCallback } from "react";
+=======
+import React, { useState, useMemo, useEffect } from "react";
+>>>>>>> Stashed changes
+>>>>>>> Stashed changes
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -141,8 +149,16 @@ const Companies = () => {
     { label: "Account Balance", value: `$${usdcBalance || '0'}`, icon: Wallet, color: "text-success" }
   ];
 
+  const [approvalStep, setApprovalStep] = useState<'approve' | 'create' | 'completed'>('approve');
+
+  const handleApproveUSDC = async () => {
+    if (!initialFunding) return;
+    await approveUSDCForActionType(initialFunding);
+  };
+
   const handleCreateActionType = async () => {
     if (!newActionType || !initialFunding) return;
+<<<<<<< Updated upstream
 
     setTransactionProcessed(false); // Reset the flag when starting a new transaction
 
@@ -177,6 +193,25 @@ const Companies = () => {
       }
     }
   }, [isConfirmed, currentStep, transactionProcessed, refreshAllData]);
+=======
+    await requestNewActionType(newActionType, initialFunding);
+  };
+
+  // Handle transaction confirmation to advance steps
+  useEffect(() => {
+    if (isConfirmed) {
+      if (approvalStep === 'approve') {
+        setApprovalStep('create');
+      } else if (approvalStep === 'create') {
+        setApprovalStep('completed');
+        setNewActionType("");
+        setInitialFunding("");
+        // Reset to approval step for next action type
+        setTimeout(() => setApprovalStep('approve'), 2000);
+      }
+    }
+  }, [isConfirmed, approvalStep]);
+>>>>>>> Stashed changes
 
   const handlePurchaseAccess = async (actionType: string) => {
     if (!purchaseAmount) return;
@@ -385,6 +420,7 @@ const Companies = () => {
                 </div>
               </div>
 
+<<<<<<< Updated upstream
               <Button
                 onClick={handleCreateActionType}
                 disabled={!newActionType || !initialFunding || Number(initialFunding) < 100 || isPending || isConfirming}
@@ -393,6 +429,39 @@ const Companies = () => {
               >
                 {isPending || isConfirming ? 'Processing...' : 'Create Action Request'}
               </Button>
+=======
+              {approvalStep === 'approve' && (
+                <Button
+                  onClick={handleApproveUSDC}
+                  disabled={!initialFunding || Number(initialFunding) < 100 || isPending || isConfirming}
+                  className="w-full"
+                  variant="glow"
+                >
+                  {isPending || isConfirming ? 'Approving...' : 'Step 1: Approve USDC'}
+                </Button>
+              )}
+              
+              {approvalStep === 'create' && (
+                <Button
+                  onClick={handleCreateActionType}
+                  disabled={!newActionType || !initialFunding || Number(initialFunding) < 100 || isPending || isConfirming}
+                  className="w-full"
+                  variant="glow"
+                >
+                  {isPending || isConfirming ? 'Creating...' : 'Step 2: Create Action Type'}
+                </Button>
+              )}
+              
+              {approvalStep === 'completed' && (
+                <Button
+                  disabled={true}
+                  className="w-full"
+                  variant="outline"
+                >
+                  ✅ Action Type Created Successfully!
+                </Button>
+              )}
+>>>>>>> Stashed changes
             </CardContent>
           </Card>
         </div>
