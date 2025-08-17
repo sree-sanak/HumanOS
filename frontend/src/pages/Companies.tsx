@@ -37,6 +37,7 @@ const Companies = () => {
   const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
   const [loadingVideos, setLoadingVideos] = useState<Record<string, boolean>>({});
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const availableVideosRef = useRef<HTMLDivElement>(null);
 
   const {
     actionTypes,
@@ -451,7 +452,14 @@ const Companies = () => {
                           <Button
                             variant="default"
                             size="sm"
-                            onClick={() => setSelectedActionType(action.name)}
+                            onClick={() => {
+                              setSelectedActionType(action.name);
+                              // Scroll to available videos section
+                              availableVideosRef.current?.scrollIntoView({ 
+                                behavior: 'smooth', 
+                                block: 'start' 
+                              });
+                            }}
                           >
                             <ShoppingCart className="h-3 w-3 mr-1" />
                             Purchase Videos
@@ -468,7 +476,7 @@ const Companies = () => {
       </div>
 
       {/* Available Videos for Purchase */}
-      <Card className="glass card-glow">
+      <Card ref={availableVideosRef} className="glass card-glow">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Video className="h-5 w-5" />
