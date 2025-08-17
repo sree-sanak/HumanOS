@@ -24,7 +24,7 @@ export const hederaTestnet = {
 } as const;
 
 export const zircuitTestnet = {
-  id: 48899,
+  id: 48898,
   name: 'Zircuit Testnet',
   network: 'zircuit-testnet',
   nativeCurrency: {
@@ -34,14 +34,14 @@ export const zircuitTestnet = {
   },
   rpcUrls: {
     default: {
-      http: ['https://zircuit1-testnet.p2pify.com'],
+      http: ['https://garfield-testnet.zircuit.com/'],
     },
     public: {
-      http: ['https://zircuit1-testnet.p2pify.com'],
+      http: ['https://garfield-testnet.zircuit.com/'],
     },
   },
   blockExplorers: {
-    default: { name: 'Zircuit Explorer', url: 'https://explorer.testnet.zircuit.com' },
+    default: { name: 'Zircuit Explorer', url: 'https://explorer.garfield-testnet.zircuit.com/' },
   },
 } as const;
 
