@@ -41,20 +41,16 @@ async function uploadVideosToWalrus(deployer: string, actionTypesToSubmit: strin
     try {
       console.log(`  📤 Uploading ${file}...`);
 
-      // Create FormData using form-data
-      const FormData = require('form-data');
+      // Upload as raw binary data, matching the webapp's upload method
       const fetch = (await import('node-fetch')).default;
-
-      const formData = new FormData();
       const fileBuffer = fs.readFileSync(filePath);
-      formData.append('file', fileBuffer, {
-        filename: file,
-        contentType: 'video/mp4'
-      });
 
       const response = await fetch(`${publisher}/v1/blobs?epochs=5`, {
         method: 'PUT',
-        body: formData
+        body: fileBuffer,
+        headers: {
+          'Content-Type': 'application/octet-stream'
+        }
       });
 
       if (!response.ok) {
