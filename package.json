@@ -38,5 +38,9 @@
     "dotenv": "^17.2.1",
     "ethers": "^6.15.0",
     "hardhat": "^2.26.3"
+  },
+  "dependencies": {
+    "form-data": "^4.0.4",
+    "node-fetch": "^3.3.2"
   }
 }

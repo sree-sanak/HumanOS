@@ -171,11 +171,30 @@
         {
           "indexed": false,
           "internalType": "address",
-          "name": "challenger",
+          "name": "submitter",
           "type": "address"
         }
       ],
-      "name": "VideoChallenged",
+      "name": "VideoApproved",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "submitter",
+          "type": "address"
+        }
+      ],
+      "name": "VideoDenied",
       "type": "event"
     },
     {
@@ -230,20 +249,7 @@
     },
     {
       "inputs": [],
-      "name": "CHALLENGER_STAKE",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "CHALLENGE_PERIOD",
+      "name": "APPROVAL_PERIOD",
       "outputs": [
         {
           "internalType": "uint256",
@@ -339,7 +345,33 @@
           "type": "uint256"
         }
       ],
-      "name": "challengeSubmission",
+      "name": "approveSubmission",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        }
+      ],
+      "name": "claimApproval",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "submissionId",
+          "type": "uint256"
+        }
+      ],
+      "name": "denySubmission",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -480,24 +512,6 @@
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "submissionId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "bool",
-          "name": "submitterWasRight",
-          "type": "bool"
-        }
-      ],
-      "name": "resolveChallenge",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
           "name": "",
           "type": "uint256"
         }
@@ -510,23 +524,13 @@
           "type": "address"
         },
         {
-          "internalType": "address",
-          "name": "challenger",
-          "type": "address"
-        },
-        {
           "internalType": "uint256",
           "name": "stakeAmount",
           "type": "uint256"
         },
         {
           "internalType": "uint256",
-          "name": "challengeDeadline",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "challengerStake",
+          "name": "submissionTime",
           "type": "uint256"
         },
         {
@@ -541,17 +545,12 @@
         },
         {
           "internalType": "bool",
-          "name": "challenged",
+          "name": "approved",
           "type": "bool"
         },
         {
           "internalType": "bool",
-          "name": "resolved",
-          "type": "bool"
-        },
-        {
-          "internalType": "bool",
-          "name": "tokenMinted",
+          "name": "processed",
           "type": "bool"
         }
       ],
@@ -613,19 +612,6 @@
         }
       ],
       "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "submissionId",
-          "type": "uint256"
-        }
-      ],
-      "name": "unlockTokens",
-      "outputs": [],
-      "stateMutability": "nonpayable",
       "type": "function"
     },
     {

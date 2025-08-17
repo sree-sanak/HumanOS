@@ -1,7 +1,7 @@
 {
   "localhost": {
     "chainId": 31337,
-    "timestamp": "2025-08-16T11:43:58.048Z",
+    "timestamp": "2025-08-17T00:12:51.262Z",
     "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
     "contracts": {
       "MockUSDC": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
@@ -13,14 +13,14 @@
   },
   "flowTestnet": {
     "chainId": 545,
-    "timestamp": "2025-08-16T23:00:49.234Z",
+    "timestamp": "2025-08-17T00:11:15.638Z",
     "deployer": "0xf4433B90Ed13958D765F09cc0499f42171617A03",
     "contracts": {
-      "MockUSDC": "0xCd9B5E46D1639FC9632506bDcd7776926666E574",
-      "WETH": "0xf32Ae8405B18750573a8754f7524cBe44f407D4A",
-      "UniswapV2Factory": "0xDb78BE5E8B4F935B95b070d9A4363a845Af089B1",
-      "UniswapV2Router02": "0x26f33281634949Db9A4F5265D455Eef31eFc34C1",
-      "HumanOS": "0xB2fCD39540A8ac7f369a08AA839639bbf2e2bfe7"
+      "MockUSDC": "0x5b241fB90066D1d33188CBF8f9e63C4008C49f00",
+      "WETH": "0x57D98A9f08152658BbCe5669974fe1f2a37F59Bf",
+      "UniswapV2Factory": "0x44212c4EFbCa546A44B2665B318C6C25AAB14206",
+      "UniswapV2Router02": "0xc588470A63F9806D4744B5C2eFEa4c158E0aD58C",
+      "HumanOS": "0xB2CFbb06B7E5b04fAa3bBf970f66aA36a99f2DCa"
     }
   }
 }
