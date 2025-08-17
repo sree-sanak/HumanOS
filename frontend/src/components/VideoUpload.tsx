@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -19,6 +19,7 @@ interface VideoUploadProps {
   isConfirmed?: boolean;
   maxSizeBytes?: number;
   acceptedFormats?: string[];
+  onSubmissionComplete?: () => void; // Callback to refresh parent data
 }
 
 export const VideoUpload: React.FC<VideoUploadProps> = ({
@@ -30,7 +31,8 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
   isPending = false,
   isConfirmed = false,
   maxSizeBytes = 100 * 1024 * 1024, // 100MB
-  acceptedFormats = ['video/mp4', 'video/mov', 'video/avi', 'video/webm']
+  acceptedFormats = ['video/mp4', 'video/mov', 'video/avi', 'video/webm'],
+  onSubmissionComplete
 }) => {
   const { address } = useAccount();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -52,6 +54,7 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoObjectURL, setVideoObjectURL] = useState<string | null>(null);
 
   const validateFile = (file: File): string | null => {
     if (!acceptedFormats.includes(file.type)) {
@@ -65,6 +68,28 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     return null;
   };
 
+  const resetComponent = useCallback(() => {
+    // Clean up object URL
+    if (videoObjectURL) {
+      URL.revokeObjectURL(videoObjectURL);
+      setVideoObjectURL(null);
+    }
+    
+    setSelectedFile(null);
+    setVideoHash(null);
+    setSelectedAction("");
+    setDetectedAction(null);
+    setAiConfidence(0);
+    setAiFailedDetection(false);
+    setUploadProgress(0);
+    setUploadError(null);
+    setCurrentStep('upload');
+    setTransactionProcessed(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }, [videoObjectURL]);
+
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -76,6 +101,15 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       return;
     }
 
+    // Clean up previous object URL if it exists
+    if (videoObjectURL) {
+      URL.revokeObjectURL(videoObjectURL);
+    }
+
+    // Create new object URL
+    const newObjectURL = URL.createObjectURL(file);
+    setVideoObjectURL(newObjectURL);
+    
     setSelectedFile(file);
     setUploadError(null);
     setVideoHash(null);
@@ -83,6 +117,8 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
     setDetectedAction(null);
     setAiConfidence(0);
     setAiFailedDetection(false);
+    setCurrentStep('upload');
+    setTransactionProcessed(false);
     
     toast.success('Video loaded! You can try AI detection or select manually.');
   };
@@ -201,50 +237,43 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
       toast.warning('⚠️ Video uploaded but not submitted. Blob will remain in Walrus storage.');
     }
     
-    setSelectedFile(null);
-    setVideoHash(null);
-    setUploadProgress(0);
-    setUploadError(null);
-    setSelectedAction("");
-    setCurrentStep('upload');
-    setTransactionProcessed(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    resetComponent();
   };
 
   // Handle transaction confirmations
   useEffect(() => {
+    console.log('Transaction state:', { isConfirmed, currentStep, transactionProcessed });
+    
     if (isConfirmed && !transactionProcessed) {
       setTransactionProcessed(true);
       
       if (currentStep === 'approve') {
         setCurrentStep('submit');
-        toast.success('✅ Deposit approved! Submitting video...');
+        toast.success('✅ Deposit approved! Click to submit video...');
         
-        // Automatically proceed to submit video
-        if (submitVideo && videoHash && selectedAction) {
-          submitVideo(selectedAction, videoHash);
-        }
       } else if (currentStep === 'submit') {
         toast.success('🎉 Video submitted successfully!');
-        // Reset form immediately after successful submission
-        setSelectedFile(null);
-        setVideoHash(null);
-        setSelectedAction("");
-        setDetectedAction(null);
-        setAiConfidence(0);
-        setAiFailedDetection(false);
-        setUploadProgress(0);
-        setUploadError(null);
-        setCurrentStep('upload');
-        setTransactionProcessed(false);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
+        // Add a small delay before reset to ensure transaction is fully processed
+        setTimeout(() => {
+          resetComponent();
+          // Refresh parent data (submissions, balances, etc.)
+          if (onSubmissionComplete) {
+            onSubmissionComplete();
+          }
+        }, 1000); // 1 second delay
       }
     }
-  }, [isConfirmed, currentStep, transactionProcessed, submitVideo, videoHash, selectedAction]);
+  }, [isConfirmed, currentStep, transactionProcessed, resetComponent, onSubmissionComplete]);
+
+  // Cleanup object URL on component unmount and URL changes
+  useEffect(() => {
+    const currentURL = videoObjectURL;
+    return () => {
+      if (currentURL) {
+        URL.revokeObjectURL(currentURL);
+      }
+    };
+  }, [videoObjectURL]);
 
   const formatFileSize = (bytes: number): string => {
     const mb = bytes / (1024 * 1024);
@@ -296,18 +325,20 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
 
           {/* Video Preview */}
           <div className="relative border border-border/30 rounded-lg overflow-hidden bg-black">
-            <video
-              ref={videoRef}
-              src={URL.createObjectURL(selectedFile)}
-              className="w-full h-48 object-contain"
-              controls
-              preload="metadata"
-              onLoadedMetadata={() => {
-                if (videoRef.current) {
-                  videoRef.current.currentTime = 1; // Show first frame
-                }
-              }}
-            />
+            {videoObjectURL && (
+              <video
+                ref={videoRef}
+                src={videoObjectURL}
+                className="w-full h-48 object-contain"
+                controls
+                preload="metadata"
+                onLoadedMetadata={() => {
+                  if (videoRef.current) {
+                    videoRef.current.currentTime = 1; // Show first frame
+                  }
+                }}
+              />
+            )}
             <div className="absolute top-2 left-2 bg-black/70 text-white px-2 py-1 rounded text-xs">
               Preview
             </div>
@@ -426,9 +457,27 @@ export const VideoUpload: React.FC<VideoUploadProps> = ({
               variant="glow"
             >
               {isUploading || isPending || isSubmitting 
-                ? (currentStep === 'upload' ? 'Uploading & Processing...' : 
-                   currentStep === 'approve' ? 'Approving Deposit...' : 'Submitting Video...') 
-                : 'Upload & Submit Video'
+                ? 'Uploading & Approving Deposit...'
+                : 'Upload & Approve Deposit'
+              }
+            </Button>
+          )}
+
+          {/* Submit Video Button (Step 2) */}
+          {currentStep === 'submit' && (
+            <Button
+              onClick={() => {
+                if (submitVideo && videoHash && selectedAction) {
+                  submitVideo(selectedAction, videoHash);
+                }
+              }}
+              disabled={isPending || isSubmitting}
+              className="w-full"
+              variant="glow"
+            >
+              {isPending || isSubmitting 
+                ? 'Submitting Video...'
+                : 'Submit Video'
               }
             </Button>
           )}

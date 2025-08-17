@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,11 +33,16 @@ const Creators = () => {
     usdcBalance,
     userSubmissions,
     userTokenBalances,
+    pendingWithdraw,
     getTokenPrice,
     approveUSDCForVideo,
     submitVideo,
     claimToken,
     challengeSubmission,
+    sellTokensForActionType,
+    loadUserSubmissions,
+    loadActionTypes,
+    loadUserTokenBalances,
     isPending,
     isConfirming,
     isConfirmed,
@@ -108,16 +113,24 @@ const Creators = () => {
     }
   };
 
+  // Reset form when transaction is confirmed
+  const handleVideoSubmissionComplete = () => {
+    setDetectedActionType("");
+    setVideoFile(null);
+    setVideoHash("");
+    // Refresh all relevant data after successful submission
+    loadUserSubmissions();
+    loadActionTypes(); 
+    loadUserTokenBalances();
+  };
+
   const handleSubmitVideo = async () => {
     if (!detectedActionType || !videoHash) return;
     await submitVideo(detectedActionType, videoHash);
-    // Clear form on success
-    if (isConfirmed) {
-      setDetectedActionType("");
-      setVideoFile(null);
-      setVideoHash("");
-    }
   };
+
+  // Note: Reset logic is handled by VideoUpload component
+  // to avoid conflicts with multi-step transaction flow
 
   if (!authenticated) {
     return (
@@ -138,13 +151,16 @@ const Creators = () => {
   return (
     <div className="container mx-auto px-6 pt-24 pb-8 space-y-8">
       {/* Header */}
-      <div className="space-y-2">
-        <div>
-          <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
-          <p className="text-muted-foreground">
-            Submit videos for requested actions and earn cash rewards
-          </p>
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div>
+            <h1 className="text-3xl font-bold gradient-text">Creator Dashboard</h1>
+            <p className="text-muted-foreground">
+              Submit videos for requested actions and earn cash rewards
+            </p>
+          </div>
         </div>
+        
       </div>
 
       {/* Stats Overview */}
@@ -186,6 +202,7 @@ const Creators = () => {
                 isPending={isPending}
                 isConfirmed={isConfirmed}
                 isSubmitting={isPending || isConfirming}
+                onSubmissionComplete={handleVideoSubmissionComplete}
               />
             </CardContent>
           </Card>
@@ -280,7 +297,7 @@ const Creators = () => {
                 <TableHead>Submit Time</TableHead>
                 <TableHead>Approval Deadline</TableHead>
                 <TableHead>Deposit</TableHead>
-                <TableHead>Potential Reward</TableHead>
+                <TableHead>Token Balance</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -311,38 +328,70 @@ const Creators = () => {
                     <TableCell>
                       ${parseFloat(submission.stakeAmount || '0').toFixed(2)} USDC
                     </TableCell>
-                    <TableCell className="text-success">
-                      {submission.processed && submission.approved ? "Paid" : "Payment Pending"}
+                    <TableCell>
+                      <div className="flex flex-col">
+                        <span className="font-medium">
+                          {parseFloat(userTokenBalances[submission.actionType] || '0').toFixed(2)} tokens
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          ≈ ${(parseFloat(userTokenBalances[submission.actionType] || '0') * 
+                               parseFloat(actionTypes.find(a => a.name === submission.actionType)?.price || '0')).toFixed(2)}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell>
-                      {canClaim && (
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          onClick={() => claimToken(submission.id)}
-                          disabled={isPending || isConfirming}
-                        >
-                          {isPending || isConfirming ? 'Processing...' : 'Claim Auto-Approval'}
-                        </Button>
-                      )}
-                      {submission.processed && submission.approved && (
-                        <Badge variant="outline" className="text-green-500 border-green-500/30">
-                          <CheckCircle className="h-3 w-3 mr-1" />
-                          Paid
-                        </Badge>
-                      )}
-                      {submission.processed && !submission.approved && (
-                        <Badge variant="outline" className="text-red-500 border-red-500/30">
-                          <X className="h-3 w-3 mr-1" />
-                          Denied
-                        </Badge>
-                      )}
-                      {!canClaim && !submission.processed && (
-                        <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">
-                          <Clock className="h-3 w-3 mr-1" />
-                          Under Review
-                        </Badge>
-                      )}
+                      <div className="flex gap-2 flex-wrap">
+                        {/* Withdraw Tokens Button */}
+                        {submission.processed && submission.approved && parseFloat(userTokenBalances[submission.actionType] || '0') > 0 && (
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => sellTokensForActionType(submission.actionType)}
+                            disabled={isPending || isConfirming}
+                            className="text-success border-success/30 hover:bg-success/10"
+                          >
+                            <DollarSign className="h-3 w-3 mr-1" />
+                            {isPending || isConfirming 
+                              ? 'Processing...' 
+                              : pendingWithdraw && pendingWithdraw.actionType === submission.actionType
+                                ? 'Complete Swap' 
+                                : 'Withdraw'
+                            }
+                          </Button>
+                        )}
+                        
+                        {/* Claim Auto-Approval Button */}
+                        {canClaim && (
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => claimToken(submission.id)}
+                            disabled={isPending || isConfirming}
+                          >
+                            {isPending || isConfirming ? 'Processing...' : 'Claim Auto-Approval'}
+                          </Button>
+                        )}
+                        
+                        {/* Status Badges */}
+                        {submission.processed && submission.approved && (
+                          <Badge variant="outline" className="text-green-500 border-green-500/30">
+                            <CheckCircle className="h-3 w-3 mr-1" />
+                            Paid
+                          </Badge>
+                        )}
+                        {submission.processed && !submission.approved && (
+                          <Badge variant="outline" className="text-red-500 border-red-500/30">
+                            <X className="h-3 w-3 mr-1" />
+                            Denied
+                          </Badge>
+                        )}
+                        {!canClaim && !submission.processed && (
+                          <Badge variant="outline" className="text-yellow-500 border-yellow-500/30">
+                            <Clock className="h-3 w-3 mr-1" />
+                            Under Review
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

@@ -63,16 +63,24 @@ const Companies = () => {
 
     console.log('Filtered action types for user:', filtered);
 
-    return filtered.map(action => ({
-      name: action.name,
-      totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
-      videosAvailable: action.totalVideos,
-      tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
-      totalPurchased: "N/A", // Would need additional contract queries
-      status: action.totalVideos === 0 ? "no_videos" :
-             action.totalVideos < 3 ? "low_supply" : "active"
-    }));
-  }, [actionTypes, authenticated, address, isLoadingActionTypes]);
+    return filtered.map(action => {
+      // Count actual available videos for this action type
+      const videosForAction = allSubmissions.filter(submission => 
+        submission.actionType === action.name && 
+        submission.tokenMinted && 
+        !submission.challenged
+      ).length;
+
+      return {
+        name: action.name,
+        totalFunded: action.fundingAmount ? `${parseFloat(action.fundingAmount).toLocaleString()}` : "N/A",
+        videosAvailable: videosForAction,
+        tokenPrice: action.price ? `${parseFloat(action.price).toFixed(2)}` : "N/A",
+        status: videosForAction === 0 ? "no_videos" :
+               videosForAction < 3 ? "low_supply" : "active"
+      };
+    });
+  }, [actionTypes, authenticated, address, isLoadingActionTypes, allSubmissions]);
 
   // Comprehensive data refresh function
   const refreshAllData = useCallback(async () => {
@@ -361,7 +369,6 @@ const Companies = () => {
                             <span>Total Invested: ${action.totalFunded}</span>
                             <span>Videos Available: {action.videosAvailable}</span>
                             <span>Current Video Price: ${action.tokenPrice || 'N/A'}</span>
-                            <span>Total Purchased: ${action.totalPurchased}</span>
                           </div>
                         </div>
                         <div className="flex gap-2">

@@ -10,6 +10,7 @@ import { getNetworkName } from '@/config/networks';
 import HumanOSABI from '@/contracts/HumanOS.json';
 import ActionTokenABI from '@/contracts/ActionToken.json';
 import MockUSDCABI from '@/contracts/MockUSDC.json';
+import UniswapV2RouterABI from '@/contracts/UniswapV2Router02.json';
 
 // Import deployments
 import deployments from '@/contracts/deployments.json';
@@ -78,6 +79,7 @@ export const useHumanOS = () => {
 
   // State for multi-step transactions
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [pendingWithdraw, setPendingWithdraw] = useState<{actionType: string, balance: string} | null>(null);
 
   const [actionTypes, setActionTypes] = useState<ActionType[]>([]);
   const [userSubmissions, setUserSubmissions] = useState<Submission[]>([]);
@@ -95,6 +97,7 @@ export const useHumanOS = () => {
   
   const humanOSAddress = networkDeployments?.contracts?.HumanOS;
   const usdcAddress = networkDeployments?.contracts?.MockUSDC;
+  const routerAddress = networkDeployments?.contracts?.UniswapV2Router02;
 
   // Cached contract read function
   const cachedReadContract = useCallback(async (functionName: string, args: any[]) => {
@@ -404,6 +407,136 @@ export const useHumanOS = () => {
     } catch (error) {
       console.error('Error denying submission:', error);
       toast.error('Failed to deny submission');
+    }
+  };
+
+  // Complete the token swap after approval
+  const completeTokenSwap = async (actionType: string, balance: string) => {
+    if (!isConnected || !routerAddress || !usdcAddress) return;
+
+    try {
+      // Get token address for this action type
+      const tokenAddress = await readContract(config, {
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'actionTokens',
+        args: [actionType],
+      });
+
+      console.log('Token swap details:', {
+        actionType,
+        balance,
+        tokenAddress,
+        routerAddress,
+        usdcAddress
+      });
+
+      const amountIn = parseUnits(balance, 18);
+      const path = [tokenAddress, usdcAddress]; // Token -> USDC
+      const deadline = Math.floor(Date.now() / 1000) + 60 * 20; // 20 minutes from now
+      
+      console.log('Swap parameters:', {
+        amountIn: amountIn.toString(),
+        path,
+        deadline,
+        to: address
+      });
+
+      // Check if liquidity pool exists for this pair
+      try {
+        const liquidityPool = await readContract(config, {
+          address: humanOSAddress as `0x${string}`,
+          abi: HumanOSABI.abi,
+          functionName: 'liquidityPools',
+          args: [actionType],
+        });
+        console.log('Liquidity pool for', actionType, ':', liquidityPool);
+        
+        if (!liquidityPool || liquidityPool === '0x0000000000000000000000000000000000000000') {
+          toast.error('No liquidity pool found for this token');
+          return;
+        }
+      } catch (poolError) {
+        console.error('Error checking liquidity pool:', poolError);
+        toast.error('Error checking liquidity pool');
+        return;
+      }
+      
+      toast.info('Step 2: Swapping tokens for USDC...');
+      writeContract({
+        address: routerAddress as `0x${string}`,
+        abi: UniswapV2RouterABI.abi,
+        functionName: 'swapExactTokensForTokens',
+        args: [
+          amountIn,           // amountIn
+          0,                  // amountOutMin (0 for simplicity, in production use proper slippage)
+          path,               // path
+          address,            // to (user's address)
+          deadline           // deadline
+        ],
+      });
+    } catch (error) {
+      console.error('Error completing swap:', error);
+      toast.error(`Failed to complete swap: ${error.message || 'Unknown error'}`);
+    }
+  };
+
+  // Sell tokens for a specific action type
+  const sellTokensForActionType = async (actionType: string) => {
+    if (!isConnected) {
+      toast.error('Please connect your wallet');
+      return;
+    }
+
+    if (!routerAddress || !usdcAddress) {
+      toast.error('Router or USDC address not found');
+      return;
+    }
+
+    const balance = userTokenBalances[actionType];
+    if (!balance || parseFloat(balance) <= 0) {
+      toast.error('No tokens to sell for this action type');
+      return;
+    }
+
+    // If we have a pending withdraw for this action type, complete the swap
+    if (pendingWithdraw && pendingWithdraw.actionType === actionType) {
+      await completeTokenSwap(pendingWithdraw.actionType, pendingWithdraw.balance);
+      setPendingWithdraw(null);
+      return;
+    }
+
+    try {
+      // Get token address for this action type
+      const tokenAddress = await readContract(config, {
+        address: humanOSAddress as `0x${string}`,
+        abi: HumanOSABI.abi,
+        functionName: 'actionTokens',
+        args: [actionType],
+      });
+
+      if (!tokenAddress || tokenAddress === '0x0000000000000000000000000000000000000000') {
+        toast.error('Action token not found');
+        return;
+      }
+
+      const amountIn = parseUnits(balance, 18); // Action tokens have 18 decimals
+
+      // Set pending withdraw state
+      setPendingWithdraw({ actionType, balance });
+
+      toast.info('Step 1: Approving token spending...');
+      writeContract({
+        address: tokenAddress as `0x${string}`,
+        abi: ActionTokenABI.abi,
+        functionName: 'approve',
+        args: [routerAddress, amountIn],
+      });
+
+    } catch (error) {
+      console.error('Error selling tokens:', error);
+      toast.error('Failed to sell tokens');
+      setPendingWithdraw(null);
     }
   };
 
@@ -893,6 +1026,7 @@ export const useHumanOS = () => {
     allSubmissions,
     pendingChallenges,
     userTokenBalances,
+    pendingWithdraw,
     usdcBalance: formattedUSDCBalance,
     
     // Loading states
@@ -922,6 +1056,7 @@ export const useHumanOS = () => {
     loadUserSubmissions,
     loadActionTypes,
     loadUserTokenBalances,
+    sellTokensForActionType,
   };
 };
 
