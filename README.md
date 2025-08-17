@@ -27,9 +27,9 @@ HumanOS revolutionizes robotics training data collection through **tokenized hum
 
 ## 🎥 Demo Video
 
-[![HumanOS Demo](https://img.youtube.com/vi/your-video-id/0.jpg)](https://youtu.be/your-video-id)
+[![HumanOS Demo](https://img.youtube.com/vi/P6HMA731CYQ/0.jpg)](https://www.youtube.com/watch?v=P6HMA731CYQ)
 
-Watch HumanOS in action: [Demo Video](https://youtu.be/your-video-id)
+Watch HumanOS in action: https://www.youtube.com/watch?v=P6HMA731CYQ
 
 ## 🧠 How It Works
 
@@ -106,7 +106,7 @@ The core innovation is that **token supply = data scarcity**:
 ### Phase 2: Video Collection (Continuous)
 
 - Users upload POV videos via smartphone interface
-- OpenAI Vision API classification with 56-73% accuracy
+- LLama Vision API classification with 56-73% accuracy
 - Economic security through USDC staking mechanism
 
 ### Phase 3: Token Distribution (24-hour periods)
