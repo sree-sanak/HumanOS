@@ -1,231 +1,104 @@
 # HumanOS 🤖
 
-_A decentralized marketplace where humans earn passive income by uploading POV videos of day-to-day actions, solving the critical data bottleneck in the $38 billion humanoid robotics industry_
+**A marketplace where people earn by uploading POV videos of everyday actions. Companies building humanoid robots burn tokens to access the training data.**
 
-## 🎮 Quick Start for Testing
+Watch the demo: https://www.youtube.com/watch?v=P6HMA731CYQ
 
-Want to try out HumanOS? Use this test wallet that already has test tokens:
+## The problem
 
-**Test Private Key:**
+Humanoid robots need data. Boston Dynamics, Tesla Optimus, Figure — they all need billions of examples of humans doing mundane things (capping a bottle, using a mouse, opening a door) to train policies that generalize. Most teams collect this in-house with motion capture rigs and hired operators. That scales badly and biases toward lab environments.
 
-```
-abe4e291cea2af9afe1c71adfe6671773f8c72947010e6d097b2e4b918c51b60
-```
+There is no open market for this data.
 
-This wallet is pre-funded with test tokens (USDC) on the supported networks that you can use to:
+## How it works
 
-- Upload POV videos of human actions (bottle opening, mouse clicking, etc.)
-- Stake USDC and receive action tokens
-- Trade tokens on integrated Uniswap pools
-- Experience the full marketplace lifecycle
+Each action type (e.g. `cap_bottle`, `use_mouse`) gets its own ERC-20 token and its own Uniswap V2 pool.
 
-**⚠️ WARNING**: This is a test private key for development purposes only. Never use it on mainnet or with real funds.
+1. **Company creates a pool.** A robotics company calls `requestNewActionType("cap_bottle", 200 USDC)`. The contract deploys a new `ActionToken`, seeds the pool with 100 tokens + 200 USDC (initial price: $2/token), and stores the company as the sole authorized buyer.
+2. **User submits a video.** They stake 10 USDC, upload the video to Walrus, and submit the blob ID on-chain. A Llama 3.2 11B Vision model (via OpenRouter) classifies the clip against the registered action types client-side before submission.
+3. **Approval, then mint.** Admin approves within 24h, or the submitter calls `claimApproval` after the window closes. Approval mints 1 token to the submitter and returns their stake. Denial forfeits the stake to the protocol.
+4. **Market sets the price.** Uploaders can sell their token into the Uniswap pool. More uploads → more supply → price drops. This is the signal companies use to figure out what data is scarce.
+5. **Company buys access by burning.** The company calls `purchaseVideoAccess(actionType, usdcAmount)`. 90% swaps USDC for tokens, which are then burned (access granted); 10% stays with the protocol. Burning reduces supply, which pushes price back up.
 
-## Overview
+The token price on each pool is a live measure of how scarce that kind of training data is.
 
-HumanOS revolutionizes robotics training data collection through **tokenized human actions** and **automated price discovery**. Users upload POV videos of human actions and receive tradeable tokens. Companies purchase these tokens to access training data for humanoid robots. The more tokens sold in the market, the more valuable the data becomes to the robotics ecosystem.
-
-## 🎥 Demo Video
-
-[![HumanOS Demo](https://img.youtube.com/vi/P6HMA731CYQ/0.jpg)](https://www.youtube.com/watch?v=P6HMA731CYQ)
-
-Watch HumanOS in action: https://www.youtube.com/watch?v=P6HMA731CYQ
-
-## 🧠 How It Works
-
-### The Data-to-Token Pipeline
-
-1. **Company Setup** (Instant): Companies pay minimum setup fee to create action type pools
-2. **Video Upload**: Users film POV videos using smartphones and stake USDC for quality assurance
-3. **AI Classification**: OpenAI Vision API classifies actions with 56-73% accuracy (proven sufficient)
-4. **Token Minting**: Verified videos mint action tokens that represent data ownership
-5. **Market Trading**: Tokens trade on Uniswap with dynamic pricing based on supply/demand
-6. **Data Access**: Companies burn tokens to permanently access training videos
-
-### The Economics Engine
-
-The core innovation is that **token supply = data scarcity**:
-
-- When you **upload** videos: You mint new tokens and increase supply
-- When you **hold** tokens: You own shares of valuable training data
-- When companies **burn** tokens: Supply decreases permanently, increasing remaining token value
-
-### Example Scenarios
-
-#### Action Type Trading (Market Discovery)
+## Architecture
 
 ```
-1. Tesla creates "bottle_opening" action type → 100 tokens + $100 USDC pool → $1.00/token
-2. Alice uploads bottle opening video → Stakes 10 USDC → Receives 1 token
-3. Bob also uploads → Another token minted → Price drops to $0.95 (more supply)
-4. Tesla burns 50 tokens for data access → Only 50 tokens remain → Price increases to $2.10
-5. Alice sells her token at $2.10 → 110% profit from her upload contribution
-6. Market automatically balances data supply with robotics company demand
+                         Browser (Vite + React)
+                                  │
+         ┌────────────────────────┼────────────────────────┐
+         │                        │                        │
+         v                        v                        v
+    Walrus testnet          OpenRouter              HumanOS.sol
+    (video blobs)         (Llama 3.2 Vision         (Hedera + Zircuit
+                           action classifier)        testnets)
+                                                          │
+                                          ┌───────────────┼───────────────┐
+                                          v               v               v
+                                   ActionToken       Uniswap V2        USDC stakes
+                                   (per action)     Factory+Router    + protocol fees
 ```
 
-#### Cross-Action Arbitrage (Advanced Strategy)
+## Contracts
 
-```
-1. Alice notices "mouse_clicking" tokens at $0.50 but "keyboard_typing" at $3.00
-2. Both are computer interaction actions that robotics companies value similarly
-3. Alice uploads mouse clicking videos to mint cheap tokens
-4. Companies eventually discover mouse clicking data, driving up token price
-5. Alice profits from identifying undervalued action types before the market
-```
+- [`contracts/HumanOS.sol`](contracts/HumanOS.sol) — pool creation, submissions, approvals, company burns. Uses OpenZeppelin `Ownable`, `Pausable`, `ReentrancyGuard` (on `claimApproval`).
+- [`contracts/ActionToken.sol`](contracts/ActionToken.sol) — ERC-20 per action type. Charges a 0.3% transfer fee to the HumanOS contract on user-to-user transfers. Owner-only mint/burn.
+- [`contracts/uniswap_contracts/`](contracts/uniswap_contracts) — Uniswap V2 factory, router, pair (Solidity 0.5.16) vendored so the whole stack deploys to any EVM testnet.
 
-## 🏗️ Protocol Architecture
+Key constants: 10 USDC submitter stake, 100 USDC minimum pool funding, 100 initial tokens per pool, 24h challenge window, 10% protocol fee on purchases.
 
-### Core Contracts
+## Deployed
 
-- **[`HumanOS.sol`](contracts/HumanOS.sol)**: Main protocol contract managing video submissions, token minting, and data access
-- **[`ActionToken.sol`](contracts/ActionToken.sol)**: ERC20 implementation for action-specific tokens with mint/burn functionality
-- **Uniswap V2 Integration**: Price discovery through automated market makers using proven DEX infrastructure
+| Network | HumanOS | MockUSDC |
+|---|---|---|
+| Hedera testnet (chainId 296) | `0x3F52Ee36A65E40698AF90f6fa109EB8B0bCF0C07` | `0xeeBca345101Ef6114aD8Bf18705649c3994fE146` |
+| Zircuit testnet (chainId 48898) | `0x6BFEC11EB06F726508319b5c72217B78C98558E6` | `0x1000e67686A5E9180919dC9E8a24D5c0aea18a88` |
 
-### Supported Networks
+Full deployment map in [`frontend/src/contracts/deployments.json`](frontend/src/contracts/deployments.json).
 
-- **Flow EVM**: Production-ready blockchain with low fees
-- **Hedera Testnet**: Enterprise-grade consensus with fast finality
-- **Zircuit Testnet**: Next-generation rollup technology
+## Tech stack
 
-### Action Token Types
+| Layer | Technology |
+|---|---|
+| Contracts | Solidity 0.8.28 (HumanOS + ActionToken), 0.5.16 (vendored Uniswap V2), Hardhat, OpenZeppelin 5 |
+| AMM | Uniswap V2 factory/router/pair deployed per network |
+| Video storage | Walrus testnet (publisher.walrus-testnet.walrus.space) |
+| Action classification | OpenRouter → Llama 3.2 11B Vision, runs in-browser on extracted frames |
+| Frontend | React 19 + Vite, wagmi + viem, Tailwind, shadcn/ui |
+| Networks | Hedera testnet, Zircuit testnet, local Hardhat |
 
-| Token Type  | Example                | Use Case            | Market Dynamics                  |
-| ----------- | ---------------------- | ------------------- | -------------------------------- |
-| BOTTLE_OPEN | Bottle opening actions | Food service robots | High demand from Tesla Optimus   |
-| MOUSE_CLICK | Computer interaction   | Office automation   | Growing market in enterprise AI  |
-| DOOR_HANDLE | Navigation actions     | Home service robots | Critical for domestic deployment |
-
-## 🔄 Protocol Lifecycle
-
-### Phase 1: Company Onboarding (Instant)
-
-- Companies deposit minimum setup fee (typically $100 USDC)
-- Automated liquidity pool creation with initial token supply
-- Action type registered in protocol registry
-
-### Phase 2: Video Collection (Continuous)
-
-- Users upload POV videos via smartphone interface
-- LLama Vision API classification with 56-73% accuracy
-- Economic security through USDC staking mechanism
-
-### Phase 3: Token Distribution (24-hour periods)
-
-- Optimistic approval with challenge period for quality assurance
-- Action tokens minted 1:1 with verified video submissions
-- Automatic staking returns for approved content
-
-### Phase 4: Market Trading (Continuous)
-
-- Tokens trade on Uniswap V2 pools with dynamic pricing
-- Price discovery based on supply (videos) vs demand (company purchases)
-- Liquidity incentives through trading fee distribution
-
-### Phase 5: Data Access (On-demand)
-
-- Companies burn tokens to permanently access training videos
-- Deflationary mechanism increases remaining token value
-- Immutable data ownership transfer via blockchain records
-
-## 🔧 Technical Implementation
-
-### Smart Contract Features
-
-- **Reentrancy Protection**: All external functions protected against reentrancy attacks
-- **Optimistic Submission**: 24-hour challenge period with economic penalties for false submissions
-- **Automated AMM Integration**: Seamless Uniswap V2 pool creation and token trading
-- **Multi-network Support**: Deployed across Base, Flow, Hedera, and Zircuit testnets
-- **Decentralized Storage**: Walrus integration for censorship-resistant video hosting
-
-### Security Considerations
-
-- **Audited OpenZeppelin contracts** for standard ERC20 and access control functionality
-- **Economic security** through USDC staking requirements (currently 10 USDC per submission)
-- **AI classification** with 56-73% accuracy validated by academic research
-- **Challenge mechanism** allowing community to dispute low-quality submissions
-
-## 💰 Economic Model
-
-### For Video Contributors
-
-- **Upload and stake** 10 USDC to receive 1 action token
-- **Sell immediately** at market price or hold for appreciation
-- **Potential earnings**: $100-1,000/month for active contributors
-- **Quality bonus**: Higher-quality videos may receive premium rates
-
-### For Robotics Companies
-
-- **90% cost reduction** vs traditional motion capture ($48/hour → $1-5/video)
-- **1000x more diverse data** than controlled lab environments
-- **Instant scalability** from 100 to 1,000,000 training samples
-- **Global coverage** with 24/7 data collection across time zones
-
-### For Token Traders
-
-- **Arbitrage opportunities** between undervalued action types
-- **Speculation** on future robotics company demand
-- **Liquidity provision** to earn trading fees from DEX activity
-- **Portfolio diversification** across different action categories
-
-## 🚀 Getting Started
-
-### For Developers
-
-#### Test Coverage
-
-Automated tests are provided for all core contracts in [`test/HumanOS.test.js`](test/HumanOS.test.js) and [`test/ActionToken.test.js`](test/ActionToken.test.js).
-
-The test suite covers:
-
-- Contract deployment and initialization across multiple networks
-- Video submission workflow with USDC staking
-- Action token minting and burning mechanics
-- Uniswap V2 integration and liquidity pool creation
-- Challenge period and optimistic approval system
-- Access control and emergency pause functionality
-
-#### Running Tests
+## Running locally
 
 ```bash
-# Install dependencies
+git clone https://github.com/zalatar242/HumanOS.git
+cd HumanOS
 npm install
-
-# Compile contracts
 npm run compile
-
-# Run all tests
 npm test
 
-# Deploy to local network
-npm run node
+# Local deploy + seed (2 action types, Walrus upload, 1 approved submission)
+npm run node                    # separate terminal
 npm run deploy:local
-```
+npm run seed:local
 
-#### Multi-Network Deployment
-
-```bash
-
-# Deploy to Hedera testnet
+# Testnets
 npm run deploy:hedera-testnet
-
-# Deploy to Zircuit testnet
 npm run deploy:zircuit-testnet
 ```
 
-All tests should pass. For troubleshooting, ensure you are using Node.js 16+ and have properly configured network RPC endpoints.
+The frontend lives in [`frontend/`](frontend) — `cd frontend && npm install && npm run dev`. You'll need `VITE_OPENROUTER_API_KEY` set for the classifier.
 
-## 👥 Team
+Demo media (6 clips used by the seed script and gallery) is in [`media/`](media).
 
-**Sree** - 3x hackathon winner and full-stack indie-hacker with Bachelor's & Master's degrees in Computer Science, specializing in privacy-enhancing technologies (TEEs, ZK, Blockchain). Researcher at University College London DeFi research lab, building HumanOS with guidance from UCL professors. Previously founded and exited a tokenization infrastructure company that generated $30M in volume (December 2024). Recently entered robotics research collaborating with UCL's robotics lab.
+## Building on Zircuit
 
-## 🔧 Building on Zircuit
+Deployments were fast and reliable. Contract verification on the testnet explorer was the rough edge — the flow was slow and not obvious. Everything else was the same as deploying to any EVM chain.
 
-Our experience building on Zircuit was smooth overall. The network performance was fast and reliable for our smart contract deployments. However, we encountered some challenges with contract verification - the process was slow and somewhat difficult to navigate. Despite these verification issues, Zircuit's testnet provided a solid foundation for developing and testing HumanOS's tokenized data marketplace.
+## About
 
-## 📜 License
+Built by Sree Sanakkayala. UCL CS background (BSc + MSc), privacy tech research (TEEs, ZK, blockchain) at UCL's DeFi lab, now collaborating with UCL's robotics lab. Previously founded a tokenization infrastructure company that did ~$30M in volume before exiting in December 2024.
 
-MIT License
+## License
 
----
-
-_HumanOS: Democratizing robotics training data through tokenized human actions_
+MIT.
